@@ -2,6 +2,7 @@ import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import { CALENDAR_CONFLICT_MESSAGE, CALENDAR_EVENT_GONE, eventIdFromBytes, type CalendarEventInput } from '../../../shared/calendar.js';
 import { singleKeyring } from '../../core/crypto.js';
+import { updateUser } from '../../admin/users.js';
 import { calendarCache, connections } from '../../db/schema.js';
 import { addDays } from '../../../shared/dates.js';
 import { CALENDAR_MESSAGES, GoogleCalendar } from '../../integrations/google/calendar.js';
@@ -85,7 +86,7 @@ describe('creating', () => {
       body: {
         id: expect.stringMatching(/^[a-v0-9]{26}$/), summary: 'Dentist', location: 'Main St',
         start: { dateTime: '2026-11-20T09:00:00-08:00', timeZone: LA }, end: { dateTime: '2026-11-20T10:00:00-08:00', timeZone: LA },
-        extendedProperties: { private: { dashboardCreatedBy: s.by(s.kid) } },
+        extendedProperties: { private: { dashboardCreatedBy: s.by(s.kid), dashboardColor: s.by(s.kid) } },
       },
     });
     expect(event).toMatchObject({ title: 'Dentist', location: 'Main St', startTime: '09:00', createdBy: { id: s.kid, name: 'Riley' }, updatedBy: null });
@@ -863,4 +864,97 @@ it('never logs what an event says', async () => {
   const all = lines.map((l) => JSON.stringify(l)).join('\n');
   for (const text of ['Surprise', 'Secret', 'Do not tell']) expect(all).not.toContain(text);
   expect(all).toContain('calendar event updated');
+});
+
+describe('event colors', () => {
+  const everyone = (s: ReturnType<typeof setup>) => `${getInstallId(s.t.db)}:everyone`;
+  const color = (id: number, name: string) => ({ id, name, color: '#378ADD' });
+  /** The private properties of the last write. */
+  const sent = (s: ReturnType<typeof setup>) => (writes(s.t).at(-1)!.body as { extendedProperties: { private: Record<string, string> } }).extendedProperties.private;
+  async function edit(s: ReturnType<typeof setup>, id: string, fields: Partial<CalendarEventInput>) {
+    const { event } = await s.service.detail(id);
+    await s.service.update(s.grant, id, { scope: 'this', etag: event.etag, seriesEtag: null, event: { ...formOf(event), ...fields } });
+    return (await s.service.detail(id)).event;
+  }
+
+  it("gives a new event its creator's color unless the form says whose", async () => {
+    const s = setup();
+    expect((await s.service.create(s.kid, newEvent())).color).toEqual(color(s.kid, 'Riley'));
+    expect((await s.service.create(s.kid, newEvent({ colorUserId: s.grant }))).color).toEqual(color(s.grant, 'Alex'));
+    expect((await s.service.create(s.kid, newEvent({ colorUserId: null }))).color).toBeNull();
+    expect(sent(s).dashboardColor).toBe(everyone(s));
+  });
+
+  it('changes only the color when only the color changed, keeping who added the event', async () => {
+    const s = setup();
+    const { id } = await s.service.create(s.kid, newEvent());
+    const event = await edit(s, id, { colorUserId: s.grant });
+    expect(writes(s.t).at(-1)!.body).toEqual({ extendedProperties: { private: { dashboardColor: s.by(s.grant), dashboardUpdatedBy: s.by(s.grant) } } });
+    expect(event).toMatchObject({ color: color(s.grant, 'Alex'), createdBy: { id: s.kid } });
+    expect((await edit(s, id, { colorUserId: null })).color).toBeNull();
+  });
+
+  it('leaves the color alone when the form leaves it out (a page open since before the upgrade) or sends the same one', async () => {
+    const s = setup();
+    const { id } = await s.service.create(s.kid, newEvent());
+    expect((await edit(s, id, { title: 'Dentist (Sam)' })).color).toEqual(color(s.kid, 'Riley'));
+    expect(sent(s)).not.toHaveProperty('dashboardColor');
+    const before = writes(s.t).length;
+    await edit(s, id, { colorUserId: s.kid });
+    expect(writes(s.t)).toHaveLength(before);
+  });
+
+  it("refuses someone who doesn't exist or was deactivated, except on an event that already has them", async () => {
+    const s = setup();
+    const { id } = await s.service.create(s.kid, newEvent());
+    updateUser(s.t.db, s.kid, { active: false });
+    const refused = { code: 'validation', message: CALENDAR_WRITE_MESSAGES.colorPerson };
+    for (const colorUserId of [s.kid, 9999]) await expect(s.service.create(s.grant, newEvent({ colorUserId }))).rejects.toMatchObject(refused);
+    // Their events keep their name and color, and can still be edited.
+    expect((await edit(s, id, { title: 'Checkup', colorUserId: s.kid })).color).toEqual(color(s.kid, 'Riley'));
+    expect((await edit(s, id, { colorUserId: s.grant })).color).toEqual(color(s.grant, 'Alex'));
+    await expect(edit(s, id, { colorUserId: s.kid })).rejects.toMatchObject(refused);
+  });
+
+  it('colors one occurrence, Everyone included, or the whole series, compared with the series', async () => {
+    const s = setup();
+    weekly(s, undefined, { extendedProperties: { private: { dashboardColor: s.by(s.kid) } } });
+    const list = async () => (await s.service.window('2026-11-15', '2026-12-06', { refresh: true })).events;
+    const [first] = await list();
+    expect(first!.color).toEqual(color(s.kid, 'Riley'));
+    expect((await edit(s, first!.id, { colorUserId: null })).color).toBeNull();
+    expect((await list()).map((e) => e.color?.id ?? null)).toEqual([null, s.kid, s.kid]);
+
+    // Through the occurrence that's Everyone's: the form starts from the series' color, so sending that changes nothing.
+    const { series, edit: editAll } = await allEvents(s);
+    expect(series!.color).toEqual(color(s.kid, 'Riley'));
+    const before = writes(s.t).length;
+    await editAll({ colorUserId: s.kid });
+    expect(writes(s.t)).toHaveLength(before);
+    await editAll({ colorUserId: null });
+    expect(writes(s.t).at(-1)).toMatchObject({ method: 'PATCH', path: '/swim0001' });
+    expect((await list()).map((e) => e.color)).toEqual([null, null, null]);
+  });
+
+  it("shows a changed name and color at once, and lists the people to pick from, without anyone deactivated", async () => {
+    const s = setup();
+    await s.service.create(s.kid, newEvent());
+    await s.service.window('2026-11-15', '2026-11-22');
+    updateUser(s.t.db, s.kid, { displayName: 'Ri', color: '#112233' });
+    const w = await s.service.window('2026-11-15', '2026-11-22');
+    expect(w.events[0]!.color).toEqual({ id: s.kid, name: 'Ri', color: '#112233' });
+    expect(w.people).toEqual([color(s.grant, 'Alex'), { id: s.kid, name: 'Ri', color: '#112233' }]);
+    updateUser(s.t.db, s.kid, { active: false });
+    expect((await s.service.window('2026-11-15', '2026-11-22')).people).toEqual([color(s.grant, 'Alex')]);
+  });
+
+  it("reads a window cached before the upgrade, which has no colors, as Everyone's", async () => {
+    const s = setup();
+    await s.service.create(s.kid, newEvent());
+    await s.service.window('2026-11-15', '2026-11-22');
+    const row = s.t.db.select().from(calendarCache).get()!;
+    const old = row.events.map(({ colorUserId: _, ...e }) => e) as typeof row.events;
+    s.t.db.update(calendarCache).set({ events: old }).run();
+    expect((await s.service.window('2026-11-15', '2026-11-22')).events[0]!.color).toBeNull();
+  });
 });

@@ -2,6 +2,7 @@ import type { CalendarEvent } from '../../../shared/calendar.js';
 import { addDays } from '../../../shared/dates.js';
 import { agendaDays, entryTime, type AgendaDay, type AgendaEntry } from './agenda.js';
 import { monthWeeks } from './calendarView.js';
+import { eventColorStyle } from './eventColor.js';
 import { dayHeading, eventButtonLabel, formatTime, longDay, weekdayNames } from './format.js';
 
 /** Opens an event's detail. Absent, events are shown as text. */
@@ -10,10 +11,13 @@ export type OpenEvent = ((event: CalendarEvent, opener: HTMLElement) => void) | 
 /**
  * One event in a list: its time and title, as a button that opens it when `onOpen` is given.
  * `day`: the date in words, for the month view and the home card, where it goes into the button's
- * name (R5-I2). The button carries the event's id, so a page can find it again to return focus.
+ * name (R5-I2). It shows in its person's color, and the button's name says whose, so color is
+ * never the only sign; Everyone's events are neutral and say nothing. The button carries the event's id, so a page can find it again to return focus.
  */
 export function EventItem({ entry, withEnd, onOpen, day = null }: { entry: AgendaEntry; withEnd: boolean; onOpen: OpenEvent; day?: string | null }) {
   const time = entryTime(entry, (t) => formatTime(t), withEnd);
+  const { color } = entry.event;
+  const style = eventColorStyle(color);
   const content = (
     <>
       <span className="calendar-time">{time}</span>
@@ -23,11 +27,11 @@ export function EventItem({ entry, withEnd, onOpen, day = null }: { entry: Agend
   return (
     <li className="calendar-entry">
       {onOpen ? (
-        <button type="button" className="calendar-event" data-event-id={entry.event.id} onClick={(e) => onOpen(entry.event, e.currentTarget)} aria-label={eventButtonLabel(entry.event.title, time, day)}>
+        <button type="button" className="calendar-event" style={style} data-event-id={entry.event.id} onClick={(e) => onOpen(entry.event, e.currentTarget)} aria-label={eventButtonLabel(entry.event.title, time, day, color?.name ?? null)}>
           {content}
         </button>
       ) : (
-        <span className="calendar-event">{content}</span>
+        <span className="calendar-event" style={style}>{content}</span>
       )}
     </li>
   );

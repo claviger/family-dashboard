@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { CalendarEventInput } from '../../../shared/calendar.js';
 import { zoneName } from './calendarView.js';
+import { ColorPicker } from './ColorPicker.js';
+import type { ColorChoice } from './eventColor.js';
 import {
   followStartWeekday, formChanged, repeatStartFor, toEventInput, withAllDay, withStart, type EventFormValues, type FormField, type FormMode,
 } from './eventFormValues.js';
@@ -16,7 +18,7 @@ function ids(...list: (string | undefined)[]): string | undefined {
 
 /**
  * The create and edit form (spec §9.4): title, all day, start and end in the family time zone,
- * location, description, and the repeat. `notice` is shown at the top (the conflict message,
+ * location, description, the repeat, and whose color it shows in. `notice` is shown at the top (the conflict message,
  * spec §9.6) and `error` next to the buttons. Fields the dashboard can't change are read-only with
  * a note: a description Google keeps as HTML, the all-day switch for a whole series, a repeat
  * the editor can't represent (spec §9.4: "Edit the repeat in Google Calendar"), and the dates and
@@ -42,6 +44,7 @@ export function EventForm(props: {
   repeatReadOnly: { text: string | null; note: string } | null;
   descriptionLocked: boolean;
   timeZone: string;
+  colors: ColorChoice[];
   busy: boolean;
   notice?: string | null;
   locked?: string | null;
@@ -170,6 +173,7 @@ export function EventForm(props: {
         {props.descriptionLocked && (
           <p id="event-description-note" className="muted todo-form-note">This description is formatted in Google Calendar, so change it there.</p>
         )}
+        <ColorPicker choices={props.colors} value={v.colorUserId} onChange={(colorUserId) => setV({ ...v, colorUserId })} />
         <RepeatEditor
           value={v.repeat}
           onChange={(repeat) => setV({ ...v, repeat })}

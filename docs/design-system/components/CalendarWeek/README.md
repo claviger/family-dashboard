@@ -3,5 +3,5 @@ The week view: seven `surface` tiles (`radius-md`, `shadow-card`), each with a d
 **You provide:** a `.week` of `.day` tiles (add `.today`) and `.event` buttons with a `p1`–`p6` class; an empty day says "Nothing planned".
 
 - On a phone, replace the seven tiles with a day-by-day list of the same `.day` tiles, stacked.
-- An event with several people uses the first person's color and lists the names in text.
+- An event has one person's color, or the neutral `everyone`. Its accessible name and its detail say whose it is.
 - Today is marked by tint, the filled number and a text "Today" in the accessible name, never tint alone.

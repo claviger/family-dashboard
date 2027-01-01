@@ -147,3 +147,36 @@ test('an admin changing their own email stays signed in there, and their other s
   await expect(elsewhere.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
   await other.close();
 });
+
+test("the top bar shows the signed-in person's Google photo, or their initial when there's none or it doesn't load", async ({ page }) => {
+  const photo = 'https://lh3.googleusercontent.com/a/e2e-photo';
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await signIn(page, 'admin@example.com');
+  const badge = page.getByRole('navigation', { name: 'Account' }).locator('.avatar');
+
+  // The test sign-in has no Google account behind it, so no photo.
+  await page.goto('/');
+  await expect(badge).toHaveText('A');
+
+  // With one: the page's own CSP has to allow it, and Google isn't told which page asked.
+  let referer: string | undefined = 'not asked';
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = (await res.json()) as { user: object };
+    await route.fulfill({ response: res, json: { ...me, user: { ...me.user, pictureUrl: photo } } });
+  });
+  await page.route(photo, (route) => {
+    referer = route.request().headers()['referer'];
+    return route.fulfill({ contentType: 'image/png', body: pixel });
+  });
+  await page.reload();
+  await expect(badge).toHaveAttribute('src', photo);
+  await expect.poll(() => badge.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1);
+  expect(referer).toBeUndefined();
+
+  // One that doesn't load gives the initial back.
+  await page.unroute(photo);
+  await page.route(photo, (route) => route.fulfill({ status: 404 }));
+  await page.reload();
+  await expect(badge).toHaveText('A');
+});

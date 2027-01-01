@@ -2,6 +2,7 @@ A circle holding a person's first initial in `on-fill` on their chosen color (`p
 
 **You provide:** a `p1`–`p6` class and the initial. Mark it `aria-hidden`; the name must also appear in text beside it.
 
+- In the top bar only, the signed-in person's Google photo takes the initial's place when they have one (`.avatar-photo`).
 - Each member keeps one color everywhere: avatar, calendar events, chore claims.
 - `on-fill` on all six colors meets 4.5:1 in both themes.
 - Stack with `.avatar-stack` for "who's involved"; show at most three and a "+N" chip after.

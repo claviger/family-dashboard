@@ -1,4 +1,6 @@
 import type { CalendarEventDetail } from '../../../shared/calendar.js';
+import { ColorSwatch } from './ColorPicker.js';
+import { EVERYONE } from './eventColor.js';
 import { formatTime, longDay, READ_ONLY_EVENT_NOTES } from './format.js';
 
 /** When an event happens, in words: "Wednesday, November 18, 9:00 AM to 10:00 AM", or "... to Friday, November 20" for all day. */
@@ -10,7 +12,7 @@ export function whenText(e: CalendarEventDetail['event'], today: string): string
 }
 
 /**
- * Event detail (spec §9.4, §9.5): title, when, location, description, the repeat in words, and
+ * Event detail (spec §9.4, §9.5): title, when, location, description, the repeat in words, whose color it has, and
  * who added or last edited it from the dashboard, when that's known. Edit and Delete show only
  * when the event can be changed here (`canChange`).
  */
@@ -37,6 +39,9 @@ export function EventDetail({ detail, today, titleId, canChange, notice = null, 
       {event.seriesId === event.id && <p className="muted">This is the whole series. Editing or deleting it changes every event in it.</p>}
       {event.location && <p><span className="muted">Where:</span> {event.location}</p>}
       {event.description && <p className="event-description">{event.description}</p>}
+      {event.readOnly !== 'private' && (
+        <p className="event-color"><span className="muted">Color:</span> <ColorSwatch color={event.color?.color ?? null} /> {event.color?.name ?? EVERYONE}</p>
+      )}
       {(event.createdBy || event.updatedBy) && (
         <p className="muted">
           {event.createdBy && `Added by ${event.createdBy.name}.`}

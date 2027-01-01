@@ -97,8 +97,8 @@ export function cachedEventNote(readOnly: CalendarReadOnlyState | null, detailEr
  * An event button's accessible name: its title and time, and in the month view its day too
  * (R5-I2), since a screen reader moving between buttons doesn't hear the cell's date.
  */
-export function eventButtonLabel(title: string, time: string, day: string | null): string {
-  return day ? `${title}, ${day}, ${time}` : `${title}, ${time}`;
+export function eventButtonLabel(title: string, time: string, day: string | null, who: string | null = null): string {
+  return [title, day, time, who].filter((part) => part !== null).join(', ');
 }
 
 /** Why one event can't be changed here. */
