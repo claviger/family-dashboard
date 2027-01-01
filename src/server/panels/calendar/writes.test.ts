@@ -916,6 +916,27 @@ describe('event colors', () => {
     await expect(edit(s, id, { colorUserId: s.kid })).rejects.toMatchObject(refused);
   });
 
+  it("gives back an event an earlier try made, when its person was deactivated before the retry", async () => {
+    const s = setup();
+    const input = newEvent({ colorUserId: s.kid });
+    // Google saved it, but the browser never heard, so it sends exactly the same event again.
+    await s.service.create(s.grant, input);
+    updateUser(s.t.db, s.kid, { active: false });
+    expect(await s.service.create(s.grant, input)).toMatchObject({ id: input.id, color: { name: 'Riley' } });
+    expect(writes(s.t)).toHaveLength(1);
+    // Someone else's event with that id isn't handed over.
+    await expect(s.service.create(s.kid, { ...input, colorUserId: 9999 })).rejects.toMatchObject({ code: 'validation', message: CALENDAR_WRITE_MESSAGES.colorPerson });
+  });
+
+  it("keeps the color, and everything else, when an instance has to be sent whole with PUT", async () => {
+    const s = setup();
+    weekly(s, undefined, { location: 'Pool' });
+    s.fake.instancePatchUnsupported = true;
+    const [first] = (await s.service.window('2026-11-15', '2026-11-22', { refresh: true })).events;
+    expect((await edit(s, first!.id, { colorUserId: s.kid }))).toMatchObject({ location: 'Pool', color: color(s.kid, 'Riley') });
+    expect(writes(s.t).at(-1)).toMatchObject({ method: 'PUT' });
+  });
+
   it('colors one occurrence, Everyone included, or the whole series, compared with the series', async () => {
     const s = setup();
     weekly(s, undefined, { extendedProperties: { private: { dashboardColor: s.by(s.kid) } } });

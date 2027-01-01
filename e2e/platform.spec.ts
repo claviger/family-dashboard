@@ -160,11 +160,8 @@ test("the top bar shows the signed-in person's Google photo, or their initial wh
 
   // With one: the page's own CSP has to allow it, and Google isn't told which page asked.
   let referer: string | undefined = 'not asked';
-  await page.route('**/api/me', async (route) => {
-    const res = await route.fetch();
-    const me = (await res.json()) as { user: object };
-    await route.fulfill({ response: res, json: { ...me, user: { ...me.user, pictureUrl: photo } } });
-  });
+  const me = (await (await page.request.get('/api/me')).json()) as { user: object };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ...me, user: { ...me.user, pictureUrl: photo } } }));
   await page.route(photo, (route) => {
     referer = route.request().headers()['referer'];
     return route.fulfill({ contentType: 'image/png', body: pixel });
@@ -173,6 +170,7 @@ test("the top bar shows the signed-in person's Google photo, or their initial wh
   await expect(badge).toHaveAttribute('src', photo);
   await expect.poll(() => badge.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1);
   expect(referer).toBeUndefined();
+  await expect(badge).toHaveAttribute('referrerpolicy', 'no-referrer');
 
   // One that doesn't load gives the initial back.
   await page.unroute(photo);

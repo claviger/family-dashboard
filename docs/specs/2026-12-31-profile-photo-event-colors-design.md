@@ -28,7 +28,7 @@ Known limits:
 
 - **The form** (new and edit) has a **Color** choice: one option per active user, showing their name and color, plus **Everyone** in a neutral gray. There are no other colors.
 - **A new event** starts on the person creating it. An edit starts on the event's current choice.
-- **Everywhere events show** (home card, agenda, week, month) uses that color instead of blue: as the block's fill in the week and month views, and as the marker beside the event in lists. Text on a fill uses the same light-or-dark ink choice as avatars (`avatarInk`).
+- **Everywhere events show** (home card, agenda, week, month) uses that color instead of blue: as the block's fill in the week and month views, and as the marker beside the event in lists. Text on a fill uses the same light-or-dark ink choice as avatars (`avatarInk`), or plain black or white where neither ink reaches 4.5:1.
 - **Never color alone.** The event detail names the person, and so does the accessible name of each event's button.
 - **Everyone** is used for any event without a choice: those made before this change, those made in Google Calendar, and private events, which still show nothing but their time.
 

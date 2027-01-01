@@ -498,6 +498,20 @@ export class CalendarService {
     const description = input.description?.trim() || null;
     const id = input.id;
     const mine = attributionValue(this.installId(), userId);
+    const isMine = (g: GoogleEvent) => g.status !== 'cancelled' && g.extendedProperties?.private?.[CREATED_BY] === mine;
+    let color: Record<string, string>;
+    try {
+      color = this.newColor(input.colorUserId === undefined ? userId : input.colorUserId);
+    } catch (refused) {
+      // The person may have been deactivated since an earlier try that did land: that event is the
+      // answer, since the form can only send the same event again until it gets one.
+      const earlier = await this.get(id, deadline).catch((err: unknown) => {
+        if (err instanceof AppError && err.code === 'not_found') return null;
+        throw err;
+      });
+      if (!earlier || !isMine(earlier.event)) throw refused;
+      return this.withNames([this.stored(earlier.event, timeZone)])[0]!;
+    }
     const body: EventBody = {
       id,
       summary: input.title.trim(),
@@ -505,7 +519,7 @@ export class CalendarService {
       ...(description ? { description } : {}),
       ...insertTimes(input, timeZone),
       ...(repeat ? { recurrence: [serializeRule(repeat, { allDay: input.allDay, startDate: input.startDate, startTime: input.allDay ? null : input.startTime, timeZone })] } : {}),
-      extendedProperties: { private: { [CREATED_BY]: mine, ...this.newColor(input.colorUserId === undefined ? userId : input.colorUserId) } },
+      extendedProperties: { private: { [CREATED_BY]: mine, ...color } },
     };
     let created: GoogleEvent;
     let retried = false;
@@ -536,7 +550,7 @@ export class CalendarService {
         if (e instanceof AppError && e.code === 'not_found') throw taken;
         throw e;
       }
-      if (existing.status === 'cancelled' || existing.extendedProperties?.private?.[CREATED_BY] !== mine) {
+      if (!isMine(existing)) {
         this.deps.logger.info({ userId }, 'calendar create refused: the id belongs to another event');
         throw taken;
       }

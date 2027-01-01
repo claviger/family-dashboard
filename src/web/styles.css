@@ -619,7 +619,7 @@ button.calendar-event:focus-visible { border-radius: var(--radius-sm); }
 
 /* Whose color an event has: the form's choices, and the line in its detail. */
 .event-colors { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
-.event-colors legend { padding: 0; }
+.event-colors legend { font: 600 14px/20px var(--font-sans); color: var(--muted); padding: 0; }
 .event-colors label { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); min-height: var(--touch-target); overflow-wrap: anywhere; }
 .event-color { display: flex; align-items: center; gap: var(--space-2); }
 .color-swatch { width: 18px; height: 18px; flex: none; border-radius: var(--radius-pill); background: var(--event, var(--everyone)); border: 1px solid var(--line-strong); }

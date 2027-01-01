@@ -330,7 +330,10 @@ for (const sized of SIZES) {
       const { today } = await familyDay(page);
       const title = `Aa color ${stamp(info)}`;
       const named = (who: string | null) => page.getByRole('button', { name: [title, 'All day', who].filter(Boolean).join(', '), exact: true });
-      const background = (who: string | null) => named(who).evaluate((el) => getComputedStyle(el).backgroundColor);
+      // Wide screens fill the event's block in the week and month; lists, and phones in every view, mark it instead.
+      const marker = (el: Element) => getComputedStyle(el, '::before').backgroundColor;
+      const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+      const blockColor = sized.name === 'desktop' ? fill : marker;
       try {
         await page.goto(`/calendar?view=week&date=${today}`);
         await page.getByRole('button', { name: 'New event' }).click();
@@ -343,7 +346,7 @@ for (const sized of SIZES) {
         await dialog.getByLabel('Starts').fill(today);
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toHaveCount(0);
-        await expect.poll(() => background(admin.name)).toBe('rgb(24, 95, 165)'); // #185FA5
+        await expect.poll(() => named(admin.name).evaluate(blockColor)).toBe('rgb(24, 95, 165)'); // #185FA5
 
         await named(admin.name).click();
         await expect(dialog.getByText(`Color: ${admin.name}`)).toBeVisible();
@@ -352,10 +355,15 @@ for (const sized of SIZES) {
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog.getByText(`Color: ${other}`)).toBeVisible();
         await dialog.getByRole('button', { name: 'Close' }).click();
-        await expect.poll(() => background(other)).toBe('rgb(170, 51, 85)'); // #AA3355
+        await expect.poll(() => named(other).evaluate(blockColor)).toBe('rgb(170, 51, 85)'); // #AA3355
 
-        // Lists mark it in the same color, on the agenda and the home card.
-        const marker = (el: Element) => getComputedStyle(el, '::before').backgroundColor;
+        await page.goto(`/calendar?view=month&date=${today}`);
+        const inMonth = sized.name === 'desktop'
+          ? page.getByRole('table').getByRole('button', { name: `${title}, ${longDay(today, today)}, All day, ${other}`, exact: true })
+          : named(other);
+        await expect.poll(() => inMonth.evaluate(blockColor)).toBe('rgb(170, 51, 85)');
+
+        // The agenda and the home card.
         await page.goto(`/calendar?view=agenda&date=${today}`);
         await expect.poll(() => named(other).evaluate(marker)).toBe('rgb(170, 51, 85)');
         await page.goto('/');

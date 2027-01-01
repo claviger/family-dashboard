@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent, CalendarSeries } from '../../../shared/calendar.js';
+import { contrastRatio } from '../../avatarInk.js';
 import { colorChoices, eventColorStyle } from './eventColor.js';
 import { eventButtonLabel } from './format.js';
 import {
@@ -227,6 +228,11 @@ describe('how an event is colored', () => {
   it("fills with the person's color and the ink that reads on it, and leaves Everyone to the stylesheet", () => {
     expect(eventColorStyle({ color: '#ffee88' })).toEqual({ '--event': '#ffee88', '--event-ink': '#171310' });
     expect(eventColorStyle({ color: '#102040' })).toEqual({ '--event': '#102040', '--event-ink': '#fffcf7' });
+    // Mid grays miss 4.5:1 with both of the design system's inks, and this is text people read.
+    for (const color of ['#767676', '#797979', '#378add', '#808000', '#ff0000']) {
+      const style = eventColorStyle({ color }) as Record<string, string>;
+      expect(contrastRatio(color, style['--event-ink']!), color).toBeGreaterThanOrEqual(4.5);
+    }
     expect(eventColorStyle(null)).toBeUndefined();
     expect(eventColorStyle(undefined)).toBeUndefined();
   });
