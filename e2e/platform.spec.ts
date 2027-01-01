@@ -178,3 +178,16 @@ test("the top bar shows the signed-in person's Google photo, or their initial wh
   await page.reload();
   await expect(badge).toHaveText('A');
 });
+
+test("editing a user keeps the name, email, color, and role in line", async ({ page }) => {
+  await signIn(page, 'admin@example.com');
+  await page.goto('/admin');
+  await page.getByRole('row').filter({ hasText: 'admin@example.com' }).getByRole('button', { name: 'Edit' }).click();
+  const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Cancel' }) });
+  const fields = [row.getByLabel(/^Display name for /), row.getByLabel(/^Email for /), row.getByLabel(/^Color for /), row.getByLabel(/^Role for /)];
+  const middles = await Promise.all(fields.map((f) => f.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top + box.height / 2;
+  })));
+  for (const middle of middles) expect(Math.abs(middle - middles[0]!)).toBeLessThanOrEqual(1);
+});

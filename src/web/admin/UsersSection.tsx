@@ -115,21 +115,21 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
                   </td>
                   <td>
                     {editing ? (
-                      <>
+                      <span className="user-contact">
                         <input
                           type="email"
                           required
                           aria-label={`Email for ${u.displayName}`}
                           value={draft.email}
                           onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                        />{' '}
+                        />
                         <input
                           type="color"
                           aria-label={`Color for ${u.displayName}`}
                           value={draft.color}
                           onChange={(e) => setDraft({ ...draft, color: e.target.value })}
                         />
-                      </>
+                      </span>
                     ) : u.email}
                   </td>
                   <td>
