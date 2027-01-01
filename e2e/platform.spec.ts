@@ -179,15 +179,56 @@ test("the top bar shows the signed-in person's Google photo, or their initial wh
   await expect(badge).toHaveText('A');
 });
 
-test("editing a user keeps the name, email, color, and role in line", async ({ page }) => {
+test('editing a user keeps the fields in line and Save and Cancel in view, whatever else is in the table', async ({ page }, info) => {
   await signIn(page, 'admin@example.com');
   await page.goto('/admin');
   await page.getByRole('row').filter({ hasText: 'admin@example.com' }).getByRole('button', { name: 'Edit' }).click();
   const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Cancel' }) });
+  await expect(row.getByRole('cell')).toHaveCount(1);
   const fields = [row.getByLabel(/^Display name for /), row.getByLabel(/^Email for /), row.getByLabel(/^Color for /), row.getByLabel(/^Role for /)];
   const middles = await Promise.all(fields.map((f) => f.evaluate((el) => {
     const box = el.getBoundingClientRect();
     return box.top + box.height / 2;
   })));
-  for (const middle of middles) expect(Math.abs(middle - middles[0]!)).toBeLessThanOrEqual(1);
+  // On a phone each has a line of its own.
+  if (info.project.name === 'desktop') for (const middle of middles) expect(Math.abs(middle - middles[0]!)).toBeLessThanOrEqual(1);
+
+  // A password manager can add an element of its own to the row, which the table makes a column of.
+  await row.evaluate((tr) => tr.children[Math.min(1, tr.children.length - 1)]!.after(document.createElement('div')));
+  // Nothing to scroll sideways for: each button is inside the part of the table that shows.
+  const shown = (await page.locator('.table-wrap').first().boundingBox())!;
+  for (const name of ['Save', 'Cancel']) {
+    const box = (await row.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(box.x, name).toBeGreaterThanOrEqual(shown.x);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(shown.x + shown.width);
+  }
+});
+
+test("a user's role is saved with the rest of the edit, and Enter saves", async ({ page }, info) => {
+  const name = `Role ${info.project.name} ${Math.random().toString(36).slice(2, 8)}`;
+  const email = `role-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+  await signIn(page, 'admin@example.com');
+  const created = await page.request.post('/api/admin/users', {
+    data: { email, displayName: name, color: '#185FA5', role: 'member', panels: [] }, headers: { 'x-requested-with': 'dashboard', origin: 'http://localhost:3100' },
+  });
+  expect(created.status()).toBe(201);
+  const roleNow = async () => ((await (await page.request.get('/api/admin/users')).json()) as { email: string; role: string }[]).find((u) => u.email === email)!.role;
+  await page.goto('/admin');
+  const edit = page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: 'Edit' });
+  const role = page.getByRole('combobox', { name: `Role for ${name}` });
+  const nameField = page.getByRole('textbox', { name: `Display name for ${name}` });
+
+  // Cancel leaves the role as it was.
+  await edit.click();
+  await role.selectOption('admin');
+  await page.getByRole('row').filter({ has: nameField }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(role).toHaveValue('member');
+  expect(await roleNow()).toBe('member');
+
+  await edit.click();
+  await role.selectOption('admin');
+  await nameField.press('Enter');
+  await expect(nameField).toHaveCount(0);
+  await expect(role).toHaveValue('admin');
+  expect(await roleNow()).toBe('admin');
 });

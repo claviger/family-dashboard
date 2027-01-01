@@ -1022,8 +1022,10 @@ html { scroll-padding-bottom: calc(var(--spend-save-bar-height, -16px) + 16px); 
 .settings-page { display: flex; flex-direction: column; }
 .settings-page > .page-title { margin-top: var(--space-4); }
 .user-name { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
-/* Centered, not on the baseline: a color input has no text, so side by side it would ride above the email. */
-.user-contact { display: inline-flex; align-items: center; gap: var(--space-1); vertical-align: middle; }
+/* The form in a row being edited: as wide as what shows of the table, and it stays there when the table is scrolled. */
+.admin-section .table-wrap:has(.user-edit) { container-type: inline-size; }
+.admin-section .user-edit { position: sticky; left: var(--space-3); margin: 0; width: calc(100cqi - 2 * var(--space-3)); white-space: normal; }
+.user-edit-actions { display: flex; gap: var(--space-2); }
 .admin-section > .error, .admin-section > .notice { margin: 0 0 var(--space-3); }
 .admin-section .form-row { margin-top: var(--space-3); }
 .admin-section .form-row > button, .admin-section .form-row > .button { align-self: flex-end; }
