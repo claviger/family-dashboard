@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function signIn(page: Page, email: string) {
   const res = await page.request.post('/auth/test-login', {
@@ -179,28 +179,71 @@ test("the top bar shows the signed-in person's Google photo, or their initial wh
   await expect(badge).toHaveText('A');
 });
 
-test('editing a user keeps the fields in line and Save and Cancel in view, whatever else is in the table', async ({ page }, info) => {
+test('editing a user puts Save and Cancel where Edit and Deactivate were, with the fields in line', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'phones stack the form; see the next test');
+  await signIn(page, 'admin@example.com');
+  // The longest name and email in the table, so its columns would shrink once they're in inputs.
+  const tag = Math.random().toString(36).slice(2, 8);
+  const email = `a-much-longer-address-than-anyone-elses-in-this-table-${tag}@example.com`;
+  const name = `Wilhelmina Featherstonehaugh ${tag}`;
+  const created = await page.request.post('/api/admin/users', {
+    data: { email, displayName: name, color: '#185FA5', role: 'member', panels: [] }, headers: { 'x-requested-with': 'dashboard', origin: 'http://localhost:3100' },
+  });
+  expect(created.status()).toBe(201);
+  const place = async (l: Locator) => {
+    const box = (await l.boundingBox())!;
+    return { x: box.x, y: box.y };
+  };
+  for (const width of [1000, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/admin');
+    const listed = page.getByRole('row').filter({ hasText: email });
+    await listed.getByRole('button', { name: 'Edit' }).scrollIntoViewIfNeeded();
+    // Widened to match each other, so the words still have to be in the middle.
+    const offCenter = await listed.getByRole('button', { name: 'Edit' }).evaluate((b) => {
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      const [inner, outer] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
+      return Math.abs(inner.left + inner.width / 2 - (outer.left + outer.width / 2));
+    });
+    expect(offCenter).toBeLessThanOrEqual(1);
+    const was = [await place(listed.getByRole('button', { name: 'Edit' })), await place(listed.getByRole('button', { name: 'Deactivate' }))];
+    await listed.getByRole('button', { name: 'Edit' }).click();
+    const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Cancel' }) });
+    const save = row.getByRole('button', { name: 'Save', exact: true });
+    const check = async (when: string) => {
+      const now = [await place(save), await place(row.getByRole('button', { name: 'Cancel' }))];
+      now.forEach((at, i) => {
+        expect(Math.abs(at.x - was[i]!.x), `${when}, ${width}px, x of button ${i}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(at.y - was[i]!.y), `${when}, ${width}px, y of button ${i}`).toBeLessThanOrEqual(1);
+      });
+      for (const field of [/^Display name for /, /^Email for /, /^Color for /, /^Role for /]) {
+        const box = (await row.getByLabel(field).boundingBox())!;
+        expect(Math.abs(box.y - now[0]!.y), `${when}, ${width}px, ${field}`).toBeLessThanOrEqual(1);
+        expect(box.x + box.width, `${when}, ${width}px, ${field} ends before Save`).toBeLessThan(now[0]!.x);
+      }
+    };
+    await check('on its own');
+    // A password manager can add elements beside the email, or to the row, where the table would make a column of one.
+    await row.evaluate((tr) => {
+      tr.children[0]!.after(document.createElement('div'));
+      tr.querySelector('input[type=email]')!.after(document.createElement('div'));
+    });
+    await check('with a password manager');
+  }
+});
+
+test('a phone stacks the edit form, with Save and Cancel in view', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'wide screens edit in the row');
   await signIn(page, 'admin@example.com');
   await page.goto('/admin');
   await page.getByRole('row').filter({ hasText: 'admin@example.com' }).getByRole('button', { name: 'Edit' }).click();
   const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Cancel' }) });
-  await expect(row.getByRole('cell')).toHaveCount(1);
-  const fields = [row.getByLabel(/^Display name for /), row.getByLabel(/^Email for /), row.getByLabel(/^Color for /), row.getByLabel(/^Role for /)];
-  const middles = await Promise.all(fields.map((f) => f.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    return box.top + box.height / 2;
-  })));
-  // On a phone each has a line of its own.
-  if (info.project.name === 'desktop') for (const middle of middles) expect(Math.abs(middle - middles[0]!)).toBeLessThanOrEqual(1);
-
-  // A password manager can add an element of its own to the row, which the table makes a column of.
-  await row.evaluate((tr) => tr.children[Math.min(1, tr.children.length - 1)]!.after(document.createElement('div')));
-  // Nothing to scroll sideways for: each button is inside the part of the table that shows.
   const shown = (await page.locator('.table-wrap').first().boundingBox())!;
-  for (const name of ['Save', 'Cancel']) {
-    const box = (await row.getByRole('button', { name, exact: true }).boundingBox())!;
-    expect(box.x, name).toBeGreaterThanOrEqual(shown.x);
-    expect(box.x + box.width, name).toBeLessThanOrEqual(shown.x + shown.width);
+  for (const control of [row.getByLabel(/^Display name for /), row.getByLabel(/^Email for /), row.getByRole('button', { name: 'Save', exact: true }), row.getByRole('button', { name: 'Cancel' })]) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(shown.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(shown.x + shown.width);
   }
 });
 

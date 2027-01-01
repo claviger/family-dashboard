@@ -1022,10 +1022,21 @@ html { scroll-padding-bottom: calc(var(--spend-save-bar-height, -16px) + 16px); 
 .settings-page { display: flex; flex-direction: column; }
 .settings-page > .page-title { margin-top: var(--space-4); }
 .user-name { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
-/* The form in a row being edited: as wide as what shows of the table, and it stays there when the table is scrolled. */
-.admin-section .table-wrap:has(.user-edit) { container-type: inline-size; }
-.admin-section .user-edit { position: sticky; left: var(--space-3); margin: 0; width: calc(100cqi - 2 * var(--space-3)); white-space: normal; }
-.user-edit-actions { display: flex; gap: var(--space-2); }
+/* Edit and Deactivate, or Save and Cancel in the same places: the first of each pair is the same width, so the second starts where it did. */
+.user-actions { display: inline-flex; gap: var(--space-2); }
+.user-actions > button:first-child { min-width: 88px; justify-content: center; }
+.admin-section .user-actions button + button { margin-left: 0; }
+/* While a row is edited in place, the columns keep the widths they had (UsersSection's `columns`), whatever the row holds. */
+.columns-held { table-layout: fixed; }
+.user-edit { display: flex; gap: var(--space-2); }
+.user-edit label { display: flex; flex: 0 0 auto; }
+.user-edit label:has(input:not([type='color'])) { flex: 1 1 0; min-width: 0; max-width: 24em; }
+.user-edit label input:not([type='color']) { width: 100%; min-width: 0; }
+/* A password manager's own element in the row would become a column, and one in a label would push its field up. */
+.admin-section tr > :not(td, th), :is(.user-edit, .user-edit-stacked) label > :not(input, select) { display: none !important; }
+/* Stacked, on phones: as wide as what shows of the table, and it stays there when the table is scrolled. */
+.admin-section .table-wrap:has(.user-edit-stacked) { container-type: inline-size; }
+.admin-section .user-edit-stacked { position: sticky; left: var(--space-3); margin: 0; width: calc(100cqi - 2 * var(--space-3)); white-space: normal; }
 .admin-section > .error, .admin-section > .notice { margin: 0 0 var(--space-3); }
 .admin-section .form-row { margin-top: var(--space-3); }
 .admin-section .form-row > button, .admin-section .form-row > .button { align-self: flex-end; }

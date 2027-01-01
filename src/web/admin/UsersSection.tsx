@@ -16,11 +16,16 @@ function RoleSelect({ name, value, disabled, onChange }: { name: string; value: 
   );
 }
 
+/** The narrowest the table can show and still fit the edit fields beside the buttons, in px. */
+const EDIT_IN_ROW_WIDTH = 800;
+
 /**
- * Everyone, with a form to add someone. A row being edited is one cell across the table, holding a
- * form that wraps to what shows: its fields don't fit the columns, and a password manager can add
- * an element to the row, which would push every cell after it over a column. Everything in the form,
- * the role included, is saved by Save; in the list, the role changes as soon as it's picked.
+ * Everyone, with a form to add someone. A row being edited holds its fields in one cell, since they
+ * don't fit the columns, and Save and Cancel in the Status cell, exactly where Edit and Deactivate
+ * were: the columns keep the widths they had when Edit was pressed (`columns`). Where the table is
+ * too narrow for that, on phones, the fields stack across the whole row with the buttons under them.
+ * Everything in the form, the role included, is saved by Save; in the list, the role changes as
+ * soon as it's picked.
  * `todoist` is the connections query when Todoist is configured, else null (and the column is hidden).
  */
 export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: ConnectionsState | null }) {
@@ -30,6 +35,8 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
   // Things a change did that the admin should know about, e.g. a Todoist link that a deactivation couldn't disconnect.
   const [warnings, setWarnings] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+  /** Each column's width while a row is edited in place, or null when its form is stacked. */
+  const [columns, setColumns] = useState<number[] | null>(null);
   const [draft, setDraft] = useState<{ displayName: string; email: string; color: string; role: Role }>({ displayName: '', email: '', color: '#000000', role: 'member' });
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'users'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
 
@@ -50,7 +57,9 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
   });
   const pendingId = update.isPending ? update.variables.id : null;
 
-  function startEdit(u: AdminUser) {
+  function startEdit(u: AdminUser, button: HTMLElement) {
+    const wrap = button.closest<HTMLElement>('.table-wrap')!;
+    setColumns(wrap.clientWidth >= EDIT_IN_ROW_WIDTH ? [...wrap.querySelectorAll('thead th')].map((th) => th.getBoundingClientRect().width) : null);
     setError(null);
     setDraft({ displayName: u.displayName, email: u.email, color: u.color, role: u.role });
     setEditingId(u.id);
@@ -102,26 +111,36 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
     );
   }
 
+  const headings = ['Name', 'Email', 'Role', 'Last sign-in', ...(todoist ? ['Todoist'] : []), 'Status'];
+  const held = editingId === null ? null : columns;
+  const editFormId = 'user-edit-form';
+
   return (
     <section className="admin-section">
       <h2>Users</h2>
       {error && <p className="error" role="alert">{error}</p>}
       {warnings.map((w) => <p key={w} className="error notice" role="alert">{w}</p>)}
       <div className="table-wrap">
-        <table>
+        <table className={held ? 'columns-held' : undefined}>
           <thead>
-            <tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th>{todoist && <th>Todoist</th>}<th>Status</th></tr>
+            <tr>{headings.map((h, i) => <th key={h} style={held ? { width: held[i] } : undefined}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {users.map((u) => {
               const busy = pendingId === u.id;
               if (editingId === u.id) {
+                const actions = (
+                  <span className="user-actions">
+                    <button type="submit" form={editFormId} className="primary" disabled={busy}>Save</button>
+                    <button type="button" disabled={busy} onClick={() => setEditingId(null)}>Cancel</button>
+                  </span>
+                );
                 return (
                   <tr key={u.id}>
-                    <td colSpan={todoist ? 6 : 5}>
-                      <form className="form-row user-edit" aria-label={`Edit ${u.displayName}`} onSubmit={(e) => { e.preventDefault(); saveEdit(u); }}>
+                    <td colSpan={held ? headings.length - 1 : headings.length}>
+                      <form id={editFormId} className={held ? 'user-edit' : 'form-row user-edit-stacked'} aria-label={`Edit ${u.displayName}`} onSubmit={(e) => { e.preventDefault(); saveEdit(u); }}>
                         <label>
-                          Display name
+                          {!held && 'Display name'}
                           <input
                             aria-label={`Display name for ${u.displayName}`}
                             required
@@ -131,7 +150,7 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
                           />
                         </label>
                         <label>
-                          Email
+                          {!held && 'Email'}
                           <input
                             type="email"
                             required
@@ -141,7 +160,7 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
                           />
                         </label>
                         <label>
-                          Color
+                          {!held && 'Color'}
                           <input
                             type="color"
                             aria-label={`Color for ${u.displayName}`}
@@ -150,15 +169,13 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
                           />
                         </label>
                         <label>
-                          Role
+                          {!held && 'Role'}
                           <RoleSelect name={u.displayName} value={draft.role} disabled={busy} onChange={(role) => setDraft({ ...draft, role })} />
                         </label>
-                        <span className="user-edit-actions">
-                          <button type="submit" className="primary" disabled={busy}>Save</button>
-                          <button type="button" disabled={busy} onClick={() => setEditingId(null)}>Cancel</button>
-                        </span>
+                        {!held && actions}
                       </form>
                     </td>
+                    {held && <td>{actions}</td>}
                   </tr>
                 );
               }
@@ -172,10 +189,12 @@ export function UsersSection({ users, todoist }: { users: AdminUser[]; todoist: 
                   <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Never'}</td>
                   {todoist && <td>{todoistLabel(todoist, u.id, Date.now())}</td>}
                   <td>
-                    <button type="button" disabled={busy} onClick={() => startEdit(u)}>Edit</button>{' '}
-                    <button type="button" disabled={busy} onClick={() => toggleActive(u)}>
-                      {u.active ? 'Deactivate' : 'Reactivate'}
-                    </button>
+                    <span className="user-actions">
+                      <button type="button" disabled={busy} onClick={(e) => startEdit(u, e.currentTarget)}>Edit</button>
+                      <button type="button" disabled={busy} onClick={() => toggleActive(u)}>
+                        {u.active ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                    </span>
                   </td>
                 </tr>
               );
