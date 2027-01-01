@@ -13,13 +13,14 @@ export interface ColorChoice {
 }
 
 /**
- * What the form's Color offers: everyone active, then Everyone. Someone deactivated is offered only
+ * What the form's Color offers: Everyone, then everyone active by name. Someone deactivated is offered only
  * while editing an event that already has them (`current`), so saving it doesn't change it.
  */
 export function colorChoices(people: CalendarColorPerson[] | undefined, current: CalendarColorPerson | null): ColorChoice[] {
   const active = people ?? [];
   const kept = current && !active.some((p) => p.id === current.id) ? [current] : [];
-  return [...active, ...kept, { id: null, name: EVERYONE, color: null }];
+  const byName = [...active, ...kept].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  return [{ id: null, name: EVERYONE, color: null }, ...byName];
 }
 
 /** WCAG 2's least contrast for text this size. */

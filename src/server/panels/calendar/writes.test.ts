@@ -86,7 +86,7 @@ describe('creating', () => {
       body: {
         id: expect.stringMatching(/^[a-v0-9]{26}$/), summary: 'Dentist', location: 'Main St',
         start: { dateTime: '2026-11-20T09:00:00-08:00', timeZone: LA }, end: { dateTime: '2026-11-20T10:00:00-08:00', timeZone: LA },
-        extendedProperties: { private: { dashboardCreatedBy: s.by(s.kid), dashboardColor: s.by(s.kid) } },
+        extendedProperties: { private: { dashboardCreatedBy: s.by(s.kid), dashboardColor: `${getInstallId(s.t.db)}:everyone` } },
       },
     });
     expect(event).toMatchObject({ title: 'Dentist', location: 'Main St', startTime: '09:00', createdBy: { id: s.kid, name: 'Riley' }, updatedBy: null });
@@ -877,17 +877,18 @@ describe('event colors', () => {
     return (await s.service.detail(id)).event;
   }
 
-  it("gives a new event its creator's color unless the form says whose", async () => {
+  it("makes a new event Everyone's unless the form says whose", async () => {
     const s = setup();
-    expect((await s.service.create(s.kid, newEvent())).color).toEqual(color(s.kid, 'Riley'));
-    expect((await s.service.create(s.kid, newEvent({ colorUserId: s.grant }))).color).toEqual(color(s.grant, 'Alex'));
-    expect((await s.service.create(s.kid, newEvent({ colorUserId: null }))).color).toBeNull();
+    expect((await s.service.create(s.kid, newEvent())).color).toBeNull();
     expect(sent(s).dashboardColor).toBe(everyone(s));
+    expect((await s.service.create(s.kid, newEvent({ colorUserId: null }))).color).toBeNull();
+    expect((await s.service.create(s.kid, newEvent({ colorUserId: s.kid }))).color).toEqual(color(s.kid, 'Riley'));
+    expect((await s.service.create(s.kid, newEvent({ colorUserId: s.grant }))).color).toEqual(color(s.grant, 'Alex'));
   });
 
   it('changes only the color when only the color changed, keeping who added the event', async () => {
     const s = setup();
-    const { id } = await s.service.create(s.kid, newEvent());
+    const { id } = await s.service.create(s.kid, newEvent({ colorUserId: s.kid }));
     const event = await edit(s, id, { colorUserId: s.grant });
     expect(writes(s.t).at(-1)!.body).toEqual({ extendedProperties: { private: { dashboardColor: s.by(s.grant), dashboardUpdatedBy: s.by(s.grant) } } });
     expect(event).toMatchObject({ color: color(s.grant, 'Alex'), createdBy: { id: s.kid } });
@@ -896,7 +897,7 @@ describe('event colors', () => {
 
   it('leaves the color alone when the form leaves it out (a page open since before the upgrade) or sends the same one', async () => {
     const s = setup();
-    const { id } = await s.service.create(s.kid, newEvent());
+    const { id } = await s.service.create(s.kid, newEvent({ colorUserId: s.kid }));
     expect((await edit(s, id, { title: 'Dentist (Sam)' })).color).toEqual(color(s.kid, 'Riley'));
     expect(sent(s)).not.toHaveProperty('dashboardColor');
     const before = writes(s.t).length;
@@ -906,7 +907,7 @@ describe('event colors', () => {
 
   it("refuses someone who doesn't exist or was deactivated, except on an event that already has them", async () => {
     const s = setup();
-    const { id } = await s.service.create(s.kid, newEvent());
+    const { id } = await s.service.create(s.kid, newEvent({ colorUserId: s.kid }));
     updateUser(s.t.db, s.kid, { active: false });
     const refused = { code: 'validation', message: CALENDAR_WRITE_MESSAGES.colorPerson };
     for (const colorUserId of [s.kid, 9999]) await expect(s.service.create(s.grant, newEvent({ colorUserId }))).rejects.toMatchObject(refused);
@@ -959,7 +960,7 @@ describe('event colors', () => {
 
   it("shows a changed name and color at once, and lists the people to pick from, without anyone deactivated", async () => {
     const s = setup();
-    await s.service.create(s.kid, newEvent());
+    await s.service.create(s.kid, newEvent({ colorUserId: s.kid }));
     await s.service.window('2026-11-15', '2026-11-22');
     updateUser(s.t.db, s.kid, { displayName: 'Ri', color: '#112233' });
     const w = await s.service.window('2026-11-15', '2026-11-22');
@@ -971,7 +972,7 @@ describe('event colors', () => {
 
   it("reads a window cached before the upgrade, which has no colors, as Everyone's", async () => {
     const s = setup();
-    await s.service.create(s.kid, newEvent());
+    await s.service.create(s.kid, newEvent({ colorUserId: s.kid }));
     await s.service.window('2026-11-15', '2026-11-22');
     const row = s.t.db.select().from(calendarCache).get()!;
     const old = row.events.map(({ colorUserId: _, ...e }) => e) as typeof row.events;

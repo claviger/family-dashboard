@@ -359,7 +359,7 @@ Some settings live inside panel drill-downs instead: Spend settings (§12.12), S
   - All-day toggle
   - Start and end date and time, in the family time zone
   - Location and description
-  - Color: one of the active users, each in the color set for them in Admin, or Everyone, which is neutral. There are no other colors. A new event starts on the person adding it. "All events" starts from the series' color
+  - Color: Everyone, which is neutral, or one of the active users, each in the color set for them in Admin, listed by name. There are no other colors. A new event starts on Everyone, so a family that says whose an event is in its title can ignore colors. "All events" starts from the series' color
   - Repeat: none, daily, weekly on chosen weekdays, monthly on the same day of the month, or yearly
   - Ends: never, on a date, or after N times
   - The repeat settings are stored as a standard RRULE.

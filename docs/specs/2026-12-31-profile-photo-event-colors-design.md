@@ -26,8 +26,8 @@ Known limits:
 
 ### What people see
 
-- **The form** (new and edit) has a **Color** choice: one option per active user, showing their name and color, plus **Everyone** in a neutral gray. There are no other colors.
-- **A new event** starts on the person creating it. An edit starts on the event's current choice.
+- **The form** (new and edit) has a **Color** choice: **Everyone** in a neutral gray, then one option per active user, by name, showing their name and color. There are no other colors.
+- **A new event** starts on Everyone. Families that already say whose an event is in its title, such as with a prefix, can keep doing that and ignore colors. An edit starts on the event's current choice. (Changed in review: it first started on the person creating the event.)
 - **Everywhere events show** (home card, agenda, week, month) uses that color instead of blue: as the block's fill in the week and month views, and as the marker beside the event in lists. Text on a fill uses the same light-or-dark ink choice as avatars (`avatarInk`), or plain black or white where neither ink reaches 4.5:1.
 - **Never color alone.** The event detail names the person, and so does the accessible name of each event's button.
 - **Everyone** is used for any event without a choice: those made before this change, those made in Google Calendar, and private events, which still show nothing but their time.
@@ -44,7 +44,7 @@ Known limits:
 
 - Events gain `color: { id, name, color } | null` (null is Everyone).
 - Each calendar window gains `people`, the active users' id, name and color, for the form. Anyone with the Calendar panel can see it, as Chores already does for its people.
-- Create and edit take `colorUserId: number | null`. Left out, a create uses the person creating it and an edit changes nothing, so a page open during the upgrade still works.
+- Create and edit take `colorUserId: number | null`. Left out, a create is Everyone's and an edit changes nothing, so a page open during the upgrade still works.
 - The server refuses a user who doesn't exist or is deactivated, unless the event already has them.
 
 ### Edge cases
@@ -69,7 +69,7 @@ Tests are written before the code they cover.
 
 - **Unit:** which picture URLs are kept; storing, replacing and clearing the photo; reading and writing `dashboardColor`, another install's values included; the form's default and change detection; the ink on a fill.
 - **Service and routes:** create, edit one, edit all; the field left out; unknown and deactivated people; private and read-only events; old cached events; `/api/me`; the CSP on app pages and on the Plaid pages.
-- **e2e:** the photo, and the fallback when it's missing or fails to load; a new event in the creator's color, changed to another person and to Everyone, in each view; the home card.
+- **e2e:** the photo, and the fallback when it's missing or fails to load; a new event starting on Everyone, given one person, then another, then Everyone again, in each view; the home card.
 
 ## Left to the builder
 

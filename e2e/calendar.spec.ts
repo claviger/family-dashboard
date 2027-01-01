@@ -339,8 +339,12 @@ for (const sized of SIZES) {
         await page.getByRole('button', { name: 'New event' }).click();
         const dialog = page.getByRole('dialog');
         const colors = dialog.getByRole('group', { name: 'Color' });
-        // A new event starts on the person adding it.
-        await expect(colors.getByRole('radio', { name: admin.name, exact: true })).toBeChecked();
+        // A new event is Everyone's until someone is picked. Everyone comes first, then people by name.
+        await expect(colors.getByRole('radio', { name: 'Everyone', exact: true })).toBeChecked();
+        const names = (await colors.locator('label').allTextContents()).map((n) => n.trim());
+        expect(names[0]).toBe('Everyone');
+        expect(names.slice(1)).toEqual([...names.slice(1)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+        await colors.getByRole('radio', { name: admin.name, exact: true }).check();
         await dialog.getByLabel('Title').fill(title);
         await dialog.getByLabel('All day').check();
         await dialog.getByLabel('Starts').fill(today);

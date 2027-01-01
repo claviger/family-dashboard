@@ -153,9 +153,9 @@ export function createMayHaveLanded(status: number, code: string): boolean {
   return status === 0 || status === 502 || status === 504 || (status === 503 && code === 'outcome_unknown');
 }
 
-/** A new event on `date`, 9 to 10 in the morning, in the color of the person adding it. */
-export function newEventValues(date: string, userId: number): EventFormValues {
-  return { title: '', allDay: false, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00', location: '', description: '', repeat: repeatValues(null, date), colorUserId: userId };
+/** A new event on `date`, 9 to 10 in the morning, and Everyone's until someone picks a person: a family may say whose an event is in its title instead. */
+export function newEventValues(date: string): EventFormValues {
+  return { title: '', allDay: false, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00', location: '', description: '', repeat: repeatValues(null, date), colorUserId: null };
 }
 
 /** Whose color an edit starts from: the series' for "All events", which one of its events may differ from. */

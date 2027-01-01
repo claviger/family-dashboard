@@ -370,7 +370,7 @@ export function useEventDialog({ openId, createOpen = false, navigate, window: w
         <EventForm
           titleId="calendar-dialog-title"
           heading="New event"
-          initial={newEventValues(draft.date, me.user.id)}
+          initial={newEventValues(draft.date)}
           mode={formMode}
           repeatReadOnly={null}
           descriptionLocked={false}

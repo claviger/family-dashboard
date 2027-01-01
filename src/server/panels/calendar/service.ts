@@ -487,7 +487,7 @@ export class CalendarService {
 
   /**
    * `events.insert` with the id the browser chose when the form opened (research notes §5) and
-   * `dashboardCreatedBy` (spec §9.5), in its creator's color unless the form says whose. A Save sent again after a lost answer gets 409 from Google:
+   * `dashboardCreatedBy` (spec §9.5), and is Everyone's unless the form says whose. A Save sent again after a lost answer gets 409 from Google:
    * the event the first try made is read back, as long as this install and person made it.
    */
   async create(userId: number, input: CreateEventInput): Promise<CalendarEvent> {
@@ -501,7 +501,7 @@ export class CalendarService {
     const isMine = (g: GoogleEvent) => g.status !== 'cancelled' && g.extendedProperties?.private?.[CREATED_BY] === mine;
     let color: Record<string, string>;
     try {
-      color = this.newColor(input.colorUserId === undefined ? userId : input.colorUserId);
+      color = this.newColor(input.colorUserId ?? null);
     } catch (refused) {
       // The person may have been deactivated since an earlier try that did land: that event is the
       // answer, since the form can only send the same event again until it gets one.

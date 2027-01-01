@@ -37,7 +37,7 @@ describe('repeat values', () => {
 
 describe('the form', () => {
   it('starts a new event at 9 on the day, and moves the end with the start', () => {
-    const v = newEventValues('2026-11-20', 1);
+    const v = newEventValues('2026-11-20');
     expect(v).toMatchObject({ startDate: '2026-11-20', startTime: '09:00', endTime: '10:00', allDay: false });
     expect(withStart(v, '2026-11-21', '23:30')).toMatchObject({ startDate: '2026-11-21', startTime: '23:30', endDate: '2026-11-22', endTime: '00:30' });
     expect(withStart({ ...v, allDay: true, endDate: '2026-11-22' }, '2026-11-25', '09:00')).toMatchObject({ startDate: '2026-11-25', endDate: '2026-11-27' });
@@ -89,7 +89,7 @@ describe('checking only what changed (M-6, M-7)', () => {
 
 describe('a new repeat follows the start (M-8)', () => {
   it("moves a weekly repeat still on the old start's weekday, and leaves weekdays the person picked", () => {
-    const prev = { ...newEventValues('2026-11-17', 1), repeat: { ...newEventValues('2026-11-17', 1).repeat, freq: 'weekly' as const } };
+    const prev = { ...newEventValues('2026-11-17'), repeat: { ...newEventValues('2026-11-17').repeat, freq: 'weekly' as const } };
     expect(prev.repeat.weekdays).toEqual(['TU']);
     expect(followStartWeekday(prev, withStart(prev, '2026-11-19', '09:00')).repeat.weekdays).toEqual(['TH']);
     const picked = { ...prev, repeat: { ...prev.repeat, weekdays: ['MO' as const] } };
@@ -101,7 +101,7 @@ describe('a new repeat follows the start (M-8)', () => {
 
 describe('form errors name their field (R5-I4)', () => {
   it('points at the first field to fix', () => {
-    const v = { ...newEventValues('2026-11-20', 1), title: 'Swim' };
+    const v = { ...newEventValues('2026-11-20'), title: 'Swim' };
     const err = (values: typeof v) => toEventInput(values, { kind: 'create' });
     expect(err({ ...v, startDate: '' })).toMatchObject({ field: 'startDate' });
     expect(err({ ...v, endDate: '' })).toMatchObject({ field: 'endDate' });
@@ -145,7 +145,7 @@ describe('the repeat choices (R5-I5, R5-M2)', () => {
 
 describe('switching to all day (R5-M4)', () => {
   it('ends the day before when the timed event ended at midnight', () => {
-    const v = { ...newEventValues('2026-11-20', 1), startTime: '20:00', endDate: '2026-11-21', endTime: '00:00' };
+    const v = { ...newEventValues('2026-11-20'), startTime: '20:00', endDate: '2026-11-21', endTime: '00:00' };
     expect(withAllDay(v, true)).toMatchObject({ allDay: true, startDate: '2026-11-20', endDate: '2026-11-20' });
     expect(withAllDay({ ...v, endTime: '01:00' }, true)).toMatchObject({ allDay: true, endDate: '2026-11-21' });
     expect(withAllDay({ ...v, allDay: true, endDate: '2026-11-20' }, false)).toMatchObject({ allDay: false, endDate: '2026-11-20' });
@@ -154,7 +154,7 @@ describe('switching to all day (R5-M4)', () => {
 
 describe('unsaved changes (R5-M5)', () => {
   it('are anything that differs from what the form opened with', () => {
-    const v = newEventValues('2026-11-20', 1);
+    const v = newEventValues('2026-11-20');
     expect(formChanged(v, v)).toBe(false);
     expect(formChanged({ ...v }, v)).toBe(false);
     expect(formChanged({ ...v, title: 'x' }, v)).toBe(true);
@@ -187,8 +187,8 @@ describe("a create that didn't finish (R5-M14)", () => {
 describe('the color', () => {
   const people = [{ id: 1, name: 'Alex', color: '#378add' }, { id: 2, name: 'Riley', color: '#1d9e75' }];
 
-  it("starts a new event on the person adding it, and an edit on the event's own", () => {
-    expect(newEventValues('2026-11-20', 1).colorUserId).toBe(1);
+  it("starts a new event on Everyone, and an edit on the event's own", () => {
+    expect(newEventValues('2026-11-20').colorUserId).toBeNull();
     expect(eventValues(event, null, 'this').colorUserId).toBe(2);
     expect(eventValues({ ...event, color: null }, null, 'this').colorUserId).toBeNull();
     // "All events" starts from the series' color, not this occurrence's.
@@ -197,9 +197,9 @@ describe('the color', () => {
   });
 
   it('is sent on a create, and on an edit only when it changed', () => {
-    const created = { ...newEventValues('2026-11-20', 1), title: 'Dentist' };
-    expect(toEventInput(created, { kind: 'create' })).toMatchObject({ input: { colorUserId: 1 } });
-    expect(toEventInput({ ...created, colorUserId: null }, { kind: 'create' })).toMatchObject({ input: { colorUserId: null } });
+    const created = { ...newEventValues('2026-11-20'), title: 'Dentist' };
+    expect(toEventInput(created, { kind: 'create' })).toMatchObject({ input: { colorUserId: null } });
+    expect(toEventInput({ ...created, colorUserId: 1 }, { kind: 'create' })).toMatchObject({ input: { colorUserId: 1 } });
     const v = eventValues(event, null, 'this');
     const mode: FormMode = { kind: 'edit', scope: 'this', instance: true };
     expect(toEventInput({ ...v, title: 'Swimming' }, mode, v)).not.toHaveProperty('input.colorUserId');
@@ -207,11 +207,15 @@ describe('the color', () => {
     expect(formChanged({ ...v, colorUserId: null }, v)).toBe(true);
   });
 
-  it('offers everyone active, then Everyone, and keeps someone deactivated only where the event has them', () => {
-    expect(colorChoices(people, people[1]!)).toEqual([...people, { id: null, name: 'Everyone', color: null }]);
-    const gone = { id: 7, name: 'Sam', color: '#112233' };
-    expect(colorChoices(people, gone).map((c) => c.name)).toEqual(['Alex', 'Riley', 'Sam', 'Everyone']);
-    expect(colorChoices(people, null).map((c) => c.name)).toEqual(['Alex', 'Riley', 'Everyone']);
+  it('offers Everyone, then everyone active by name, and keeps someone deactivated only where the event has them', () => {
+    expect(colorChoices(people, people[1]!)).toEqual([{ id: null, name: 'Everyone', color: null }, ...people]);
+    const gone = { id: 7, name: 'Morgan', color: '#112233' };
+    expect(colorChoices(people, gone).map((c) => c.name)).toEqual(['Everyone', 'Alex', 'Morgan', 'Riley']);
+    expect(colorChoices(people, null).map((c) => c.name)).toEqual(['Everyone', 'Alex', 'Riley']);
+    // By name as people read it: capitals and accents don't count, and someone called Aaron still comes after Everyone.
+    const mixed = ['zoe', 'Bob', 'Élodie', 'adam', 'Frank', 'Aaron'].map((name, i) => ({ id: i + 1, name, color: '#112233' }));
+    expect(colorChoices(mixed, null).map((c) => c.name)).toEqual(['Everyone', 'Aaron', 'adam', 'Bob', 'Élodie', 'Frank', 'zoe']);
+    expect(mixed[0]!.name).toBe('zoe'); // the window's own list isn't reordered
     // A page from before the upgrade has no list.
     expect(colorChoices(undefined, null).map((c) => c.name)).toEqual(['Everyone']);
   });

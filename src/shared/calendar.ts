@@ -161,7 +161,7 @@ const EventFieldsSchema = z.object({
   description: z.string({ error: 'Enter a description, or leave it blank' }).max(8192, 'Keep the description to 8,192 characters or fewer').nullable(),
   /** Left out: the repeat stays as it is. Null: it doesn't repeat. */
   repeat: RepeatRuleSchema.nullable().optional(),
-  /** Whose color it shows in; null is Everyone. Left out: a new event gets its creator's, and an edit leaves it as it is. */
+  /** Whose color it shows in; null is Everyone. Left out: a new event is Everyone's, and an edit leaves it as it is. */
   colorUserId: z.number({ error: 'Pick whose color to use' }).int('Pick whose color to use').positive('Pick whose color to use').nullable().optional(),
 });
 
