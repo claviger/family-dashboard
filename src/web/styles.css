@@ -368,6 +368,7 @@ dialog::backdrop { background: var(--scrim); }
 .todo-more { display: inline-flex; align-items: center; min-height: var(--touch-target); font-weight: 600; }
 
 /* ---------- People ---------- */
+.avatar-photo { object-fit: cover; }
 .avatar-stack { display: inline-flex; flex: none; }
 .avatar-stack .avatar + .avatar { margin-left: -8px; }
 /* Up for grabs, or nobody: an empty dashed circle where a person's avatar would be. */

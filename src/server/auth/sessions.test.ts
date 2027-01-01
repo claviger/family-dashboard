@@ -28,7 +28,7 @@ describe('sessions', () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]!.idHash).not.toBe(token);
     const v = validateSession(db, clock, token);
-    expect(v?.user).toEqual({ id: userId, email: 'a@example.com', displayName: 'A', color: '#378ADD', role: 'member' });
+    expect(v?.user).toEqual({ id: userId, email: 'a@example.com', displayName: 'A', color: '#378ADD', role: 'member', pictureUrl: null });
     expect(v?.renewed).toBe(false);
   });
 

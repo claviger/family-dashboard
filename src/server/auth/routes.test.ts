@@ -31,7 +31,7 @@ describe('Google sign-in', () => {
   it('signs a provisioned user in and sets the session cookie', async () => {
     const t = makeTestApp();
     addUser(t.db, t.clock, { email: 'kid@example.com' });
-    t.google.nextClaims = { sub: 'g-1', email: 'kid@example.com', emailVerified: true };
+    t.google.nextClaims = { sub: 'g-1', email: 'kid@example.com', emailVerified: true, picture: 'https://lh3.googleusercontent.com/a/kid' };
     const { flowCookie, state } = await startFlow(t);
     const res = await t.app.request(`/auth/google/callback?code=abc&state=${state}`, { headers: { cookie: flowCookie } });
     expect(res.status).toBe(302);
@@ -45,6 +45,7 @@ describe('Google sign-in', () => {
     expect(session).toMatch(/SameSite=Lax/);
     const me = await call(t.app, 'GET', '/api/me', { cookie: session.split(';')[0] });
     expect(me.status).toBe(200);
+    expect(await me.json()).toMatchObject({ user: { pictureUrl: 'https://lh3.googleusercontent.com/a/kid' } });
   });
 
   it('sends unknown people to the not-set-up page without creating anything', async () => {

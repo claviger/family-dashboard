@@ -16,7 +16,7 @@ import { sessionHash } from '../google/routes.js';
 import { CSP_REPORT_BODY_LIMIT, CSP_REPORTS_PER_MINUTE, LINK_LOCK_DEADLINE_MS, WEBHOOK_BODY_LIMIT } from './routes.js';
 
 // Everything here is synthetic: the keys, institutions, accounts, and tokens.
-const STRICT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const STRICT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const LINK_CSP =
   "default-src 'self' https://cdn.plaid.test; script-src 'self' https://cdn.plaid.test/link/v2/stable/link-initialize.js; " +
   "style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://cdn.plaid.test; " +

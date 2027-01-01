@@ -219,8 +219,8 @@ describe('openDb', () => {
     migrate(drizzle(sqlite), { migrationsFolder: 'drizzle' });
 
     expect(tables()).toEqual(expect.arrayContaining(['calendar_cache', 'calendar_link_pending']));
-    // Every row keeps its values. pending_revocations gains two columns, empty for the rows it had.
-    const added: Record<string, object> = { pending_revocations: { account_email: null, gave_up_at: null } };
+    // Every row keeps its values. pending_revocations gains two columns and users one, empty for the rows they had.
+    const added: Record<string, object> = { pending_revocations: { account_email: null, gave_up_at: null }, users: { picture_url: null } };
     for (const n of names) expect(sqlite.prepare(`select * from ${n}`).all(), n).toEqual((before[n] as object[]).map((row) => ({ ...row, ...added[n] })));
     expect(sqlite.pragma('foreign_key_check')).toEqual([]);
     expect(sqlite.pragma('integrity_check', { simple: true })).toBe('ok');
@@ -268,8 +268,11 @@ describe('the Spend tables (phase 6a)', () => {
     migrate(drizzle(sqlite), { migrationsFolder: 'drizzle' });
 
     // 0009 renames chores.default_assignee_user_id to assignee_user_id, keeping its value.
+    // 0016 adds users.picture_url, empty until the person signs in again.
     const renamed = (n: string, rows: unknown) =>
-      n !== 'chores'
+      n === 'users'
+        ? (rows as object[]).map((row) => ({ ...row, picture_url: null }))
+        : n !== 'chores'
         ? rows
         : (rows as Record<string, unknown>[]).map(({ default_assignee_user_id, ...row }) => ({ ...row, assignee_user_id: default_assignee_user_id }));
     for (const n of names) expect(sqlite.prepare(`select * from ${n}`).all(), n).toEqual(renamed(n, before[n]));
@@ -430,6 +433,8 @@ describe('the Plaid tables and columns (phase 6b)', () => {
 
     expect(tables(sqlite).filter((t) => !phase6a.includes(t))).toEqual(['plaid_link_pending', 'savings_accounts', 'savings_balances', 'savings_flows', 'savings_import_previews', 'savings_import_profiles', 'savings_imports', 'spend_import_profiles']);
     const added: Record<string, Record<string, string | null>> = {
+      // 0016 (profile photos): empty until the person signs in again.
+      users: { picture_url: null },
       plaid_items: {
         accounts: null, picked_at: null, backoff_until: null, new_accounts_at: null, disconnect_at: null, transactions_status: null,
         last_sync_at: null, full_resync_at: null, removed_reason: null,
@@ -530,6 +535,8 @@ describe('the Savings tables and columns (0011)', () => {
 
     expect(tables(sqlite).filter((t) => !before6b.includes(t))).toEqual(['savings_accounts', 'savings_balances', 'savings_flows', 'savings_import_previews', 'savings_import_profiles', 'savings_imports', 'spend_import_profiles']);
     const added: Record<string, Record<string, string | null>> = {
+      // 0016 (profile photos): empty until the person signs in again.
+      users: { picture_url: null },
       plaid_items: { purpose: 'spend', investments_status: null, investments_error_code: null, investments_through: null },
       plaid_link_pending: { purpose: 'spend' },
     };

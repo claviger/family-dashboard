@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { MeResponse } from '../../shared/api.js';
 import { api } from '../api.js';
-import { Avatar } from './Avatar.js';
+import { ProfileBadge } from './ProfileBadge.js';
 import { clearStoredDrafts, confirmDiscardUnsaved } from '../unsavedChanges.js';
 
 export function Layout({ me, children }: { me: MeResponse; children: ReactNode }) {
@@ -31,7 +31,7 @@ export function Layout({ me, children }: { me: MeResponse; children: ReactNode }
         <nav className="topbar-actions" aria-label="Account">
           {me.user.role === 'admin' && <Link to="/admin">Admin</Link>}
           <Link to="/settings">Settings</Link>
-          <Avatar person={me.user} size="md" />
+          <ProfileBadge user={me.user} />
           <button type="button" onClick={signOut}>Sign out</button>
         </nav>
       </header>

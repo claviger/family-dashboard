@@ -58,6 +58,7 @@ export function createGoogleOidc(config: Config): GoogleOidc {
         sub: claims.sub,
         email: String(claims.email ?? ''),
         emailVerified: claims.email_verified === true,
+        picture: claims.picture,
       };
     },
   };
