@@ -320,6 +320,75 @@ for (const sized of SIZES) {
       }
     });
 
+    test("an event shows in its person's color in each view and on the card, and can be someone else's or Everyone's", async ({ page }, info) => {
+      const admin = await ensureLinked(page, info);
+      const other = `Cal other ${stamp(info)}`;
+      const added = await page.request.post('/api/admin/users', {
+        data: { email: `cal-other-${stamp(info).toLowerCase()}@example.com`, displayName: other, color: '#AA3355', role: 'member', panels: ['calendar'] }, headers: MUTATION_HEADERS,
+      });
+      expect(added.status()).toBe(201);
+      const { today } = await familyDay(page);
+      const title = `Aa color ${stamp(info)}`;
+      const named = (who: string | null) => page.getByRole('button', { name: [title, 'All day', who].filter(Boolean).join(', '), exact: true });
+      // Wide screens fill the event's block in the week and month; lists, and phones in every view, mark it instead.
+      const marker = (el: Element) => getComputedStyle(el, '::before').backgroundColor;
+      const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+      const blockColor = sized.name === 'desktop' ? fill : marker;
+      try {
+        await page.goto(`/calendar?view=week&date=${today}`);
+        await page.getByRole('button', { name: 'New event' }).click();
+        const dialog = page.getByRole('dialog');
+        const colors = dialog.getByRole('group', { name: 'Color' });
+        // A new event is Everyone's until someone is picked. Everyone comes first, then people by name.
+        await expect(colors.getByRole('radio', { name: 'Everyone', exact: true })).toBeChecked();
+        const names = (await colors.locator('label').allTextContents()).map((n) => n.trim());
+        expect(names[0]).toBe('Everyone');
+        expect(names.slice(1)).toEqual([...names.slice(1)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+        await colors.getByRole('radio', { name: admin.name, exact: true }).check();
+        await dialog.getByLabel('Title').fill(title);
+        await dialog.getByLabel('All day').check();
+        await dialog.getByLabel('Starts').fill(today);
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect.poll(() => named(admin.name).evaluate(blockColor)).toBe('rgb(24, 95, 165)'); // #185FA5
+
+        await named(admin.name).click();
+        await expect(dialog.getByText(`Color: ${admin.name}`)).toBeVisible();
+        await dialog.getByRole('button', { name: 'Edit' }).click();
+        await colors.getByRole('radio', { name: other, exact: true }).check();
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog.getByText(`Color: ${other}`)).toBeVisible();
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await expect.poll(() => named(other).evaluate(blockColor)).toBe('rgb(170, 51, 85)'); // #AA3355
+
+        await page.goto(`/calendar?view=month&date=${today}`);
+        const inMonth = sized.name === 'desktop'
+          ? page.getByRole('table').getByRole('button', { name: `${title}, ${longDay(today, today)}, All day, ${other}`, exact: true })
+          : named(other);
+        await expect.poll(() => inMonth.evaluate(blockColor)).toBe('rgb(170, 51, 85)');
+
+        // The agenda and the home card.
+        await page.goto(`/calendar?view=agenda&date=${today}`);
+        await expect.poll(() => named(other).evaluate(marker)).toBe('rgb(170, 51, 85)');
+        await page.goto('/');
+        const onCard = page.getByRole('region', { name: 'Calendar' }).getByRole('button', { name: `${title}, Today, All day, ${other}`, exact: true });
+        await expect.poll(() => onCard.evaluate(marker)).toBe('rgb(170, 51, 85)');
+
+        // Everyone's is the neutral color, and the button names nobody.
+        await onCard.click();
+        await dialog.getByRole('button', { name: 'Edit' }).click();
+        await colors.getByRole('radio', { name: 'Everyone', exact: true }).check();
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog.getByText('Color: Everyone')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await expect.poll(() => cardEvent(page, title).evaluate(marker)).toBe('rgb(103, 98, 93)'); // --everyone
+        const [stored] = await inGoogle(page, title);
+        expect(stored!.extendedProperties!.private!.dashboardColor).toMatch(/^[0-9a-f]{16}:everyone$/);
+      } finally {
+        await deleteInApp(page, title);
+      }
+    });
+
     test('"This event" changes one instance of a repeating event, and the rest of the series stays', async ({ page }, info) => {
       await ensureLinked(page, info);
       const { today, timeZone } = await familyDay(page);

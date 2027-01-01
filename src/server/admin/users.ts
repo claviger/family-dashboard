@@ -68,6 +68,7 @@ export function updateUser(db: Db, id: number, patch: UpdateUserInput, opts: { k
       assertEmailFree(db, email);
       values.email = email;
       values.googleSub = null;
+      values.pictureUrl = null;
     }
   }
   if (patch.displayName !== undefined) values.displayName = patch.displayName;

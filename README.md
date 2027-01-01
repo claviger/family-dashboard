@@ -6,7 +6,7 @@ The full design lives in `docs/specs/2026-11-15-family-dashboard-design.md`. The
 
 ## What it does
 
-- **Calendar.** Reads and edits one shared Google Calendar. The home card shows the next seven days; the drill-down has agenda, week, and month views, repeating events, and an event dialog. Changes from the dashboard never email guests.
+- **Calendar.** Reads and edits one shared Google Calendar. The home card shows the next seven days; the drill-down has agenda, week, and month views, repeating events, and an event dialog. Each event shows in the color of the person it's for, or a neutral one for everyone. Changes from the dashboard never email guests.
 - **To-do.** A to-do list per person. Each person can link their own Todoist account, and then their Todoist Inbox is their list, kept in sync both ways.
 - **Chores.** A chore board: every household chore, how often it comes up, and who has it. Anyone can claim a chore, from the board or from someone else. A claimed chore goes on that person's to-do list, due the next time it comes up, and comes back on schedule after it's done. Unassigned chores are never late. Completion history with credit, late, and skipped counts.
 - **Spend.** Credit card spending by billing cycle, by category and by person, with donut charts and an "on track for" projection. Transactions come from your card issuers through Plaid, and from CSV imports. Rules and bank categories file transactions automatically; you can sort the list, and remove duplicates with an undo.

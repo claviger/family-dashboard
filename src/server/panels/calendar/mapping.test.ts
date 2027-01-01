@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GoogleEvent } from '../../integrations/google/calendarClient.js';
-import { compareEvents, fetchBounds, inWindow, plainText, safeHtmlLink, toStoredEvent } from './mapping.js';
+import { colorValue, compareEvents, fetchBounds, inWindow, plainText, safeHtmlLink, toStoredEvent } from './mapping.js';
 
 const INSTALL = '0f1e2d3c4b5a6978';
 const LA = { timeZone: 'America/Los_Angeles', calendarTimeZone: 'America/Los_Angeles', installId: INSTALL };
@@ -85,6 +85,21 @@ describe('toStoredEvent', () => {
     // Another install's user 3 is someone else; a bare id, or junk, is nobody.
     expect(toStoredEvent(event({ extendedProperties: { private: { dashboardCreatedBy: 'aaaaaaaaaaaaaaaa:3', dashboardUpdatedBy: '5' } } }), LA)).toMatchObject({ createdById: null, updatedById: null });
     expect(toStoredEvent(event({ extendedProperties: { private: { dashboardCreatedBy: 'alex', dashboardUpdatedBy: `${INSTALL}:0` } } }), LA)).toMatchObject({ createdById: null, updatedById: null });
+  });
+
+  it("reads whose color an event has, and is everyone's (null) for anything else", () => {
+    const colored = (value: string, fields: Partial<GoogleEvent> = {}) => toStoredEvent(event({ extendedProperties: { private: { dashboardColor: value } }, ...fields }), LA)!.colorUserId;
+    expect(colored(colorValue(INSTALL, 3))).toBe(3);
+    expect(colored(colorValue(INSTALL, null))).toBeNull();
+    for (const other of ['aaaaaaaaaaaaaaaa:3', '3', `${INSTALL}:0`, '#ff0000', '']) expect(colored(other), other).toBeNull();
+    expect(toStoredEvent(event({}), LA)!.colorUserId).toBeNull();
+    // A private event shows nothing about itself, whose it is included.
+    expect(colored(colorValue(INSTALL, 3), { visibility: 'private' })).toBeNull();
+  });
+
+  it("writes everyone's color out, so one occurrence can differ from its series", () => {
+    expect(colorValue(INSTALL, 3)).toBe(`${INSTALL}:3`);
+    expect(colorValue(INSTALL, null)).toBe(`${INSTALL}:everyone`);
   });
 });
 

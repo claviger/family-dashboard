@@ -31,6 +31,10 @@ export type ReadOnlyReason = (typeof READ_ONLY_REASONS)[number];
 
 const PersonSchema = z.object({ id: z.number(), name: z.string() });
 
+/** Someone whose color an event can have: their color is the one set for them in Admin. */
+export const CalendarColorPersonSchema = PersonSchema.extend({ color: z.string() });
+export type CalendarColorPerson = z.infer<typeof CalendarColorPersonSchema>;
+
 export const CalendarEventSchema = z.object({
   /** Google's event id: an instance's own id for an instance of a repeating event. */
   id: z.string(),
@@ -63,14 +67,16 @@ export const CalendarEventSchema = z.object({
   /** Spec §9.5, from the event's private extended properties. Null when unknown. */
   createdBy: PersonSchema.nullable(),
   updatedBy: PersonSchema.nullable(),
+  /** Whose color the event shows in, from its private extended properties. Null is Everyone, the neutral color. */
+  color: CalendarColorPersonSchema.nullable(),
 });
 export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 
 /**
- * An event as the cache keeps it (`calendar_cache.events`): attribution as user ids, so names are
- * looked up when it's served and a renamed person shows their new name.
+ * An event as the cache keeps it (`calendar_cache.events`): people as user ids, so names and
+ * colors are looked up when it's served and a change to either shows at once.
  */
-export type StoredEvent = Omit<CalendarEvent, 'createdBy' | 'updatedBy'> & { createdById: number | null; updatedById: number | null };
+export type StoredEvent = Omit<CalendarEvent, 'createdBy' | 'updatedBy' | 'color'> & { createdById: number | null; updatedById: number | null; colorUserId: number | null };
 
 export const CalendarReadOnlyStateSchema = z.enum(['needs_reconnect', 'key_mismatch', 'unreachable', 'api_disabled']);
 export type CalendarReadOnlyState = z.infer<typeof CalendarReadOnlyStateSchema>;
@@ -100,6 +106,8 @@ export const CalendarWindowSchema = z.object({
   today: z.string(),
   timeZone: z.string(),
   events: z.array(CalendarEventSchema),
+  /** Everyone active, whose colors the event form offers. */
+  people: z.array(CalendarColorPersonSchema),
   freshness: CalendarFreshnessSchema,
 });
 export type CalendarWindow = z.infer<typeof CalendarWindowSchema>;
@@ -153,6 +161,8 @@ const EventFieldsSchema = z.object({
   description: z.string({ error: 'Enter a description, or leave it blank' }).max(8192, 'Keep the description to 8,192 characters or fewer').nullable(),
   /** Left out: the repeat stays as it is. Null: it doesn't repeat. */
   repeat: RepeatRuleSchema.nullable().optional(),
+  /** Whose color it shows in; null is Everyone. Left out: a new event is Everyone's, and an edit leaves it as it is. */
+  colorUserId: z.number({ error: 'Pick whose color to use' }).int('Pick whose color to use').positive('Pick whose color to use').nullable().optional(),
 });
 
 type EventFields = z.infer<typeof EventFieldsSchema>;
@@ -238,6 +248,8 @@ export const CalendarSeriesSchema = z.object({
    * dates skipped or added, instances changed or cancelled on their own, or a series too long to check.
    */
   moveBlocked: z.string().nullable(),
+  /** The series' own color, which one of its events may differ from. "All events" starts from it. */
+  color: CalendarColorPersonSchema.nullable(),
 });
 export type CalendarSeries = z.infer<typeof CalendarSeriesSchema>;
 

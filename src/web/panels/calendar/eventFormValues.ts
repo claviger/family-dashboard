@@ -29,6 +29,8 @@ export interface EventFormValues {
   location: string;
   description: string;
   repeat: RepeatValues;
+  /** Whose color the event shows in; null is Everyone. */
+  colorUserId: number | null;
 }
 
 /** The form's fields that a problem can point at (R5-I4). */
@@ -137,6 +139,7 @@ export function createdDiffers(input: CalendarEventInput, event: CalendarEvent):
   if (input.title.trim() !== event.title || input.allDay !== event.allDay) return true;
   if (input.startDate !== event.startDate || input.endDate !== event.endDate) return true;
   if (!input.allDay && (input.startTime !== event.startTime || input.endTime !== event.endTime)) return true;
+  if (input.colorUserId !== undefined && input.colorUserId !== (event.color?.id ?? null)) return true;
   return text(input.location) !== text(event.location) || text(input.description) !== text(event.description);
 }
 
@@ -150,13 +153,18 @@ export function createMayHaveLanded(status: number, code: string): boolean {
   return status === 0 || status === 502 || status === 504 || (status === 503 && code === 'outcome_unknown');
 }
 
-/** A new event on `date`, 9 to 10 in the morning. */
+/** A new event on `date`, 9 to 10 in the morning, and Everyone's until someone picks a person: a family may say whose an event is in its title instead. */
 export function newEventValues(date: string): EventFormValues {
-  return { title: '', allDay: false, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00', location: '', description: '', repeat: repeatValues(null, date) };
+  return { title: '', allDay: false, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00', location: '', description: '', repeat: repeatValues(null, date), colorUserId: null };
+}
+
+/** Whose color an edit starts from: the series' for "All events", which one of its events may differ from. */
+export function colorBefore(e: CalendarEvent, series: CalendarSeries | null, scope: EditScope): CalendarEvent['color'] {
+  return scope === 'all' && series ? series.color : e.color;
 }
 
 /** The form for an event as loaded (the instance's own times, even for "All events"), with its series' repeat. */
-export function eventValues(e: CalendarEvent, series: CalendarSeries | null): EventFormValues {
+export function eventValues(e: CalendarEvent, series: CalendarSeries | null, scope: EditScope): EventFormValues {
   return {
     title: e.title,
     allDay: e.allDay,
@@ -167,6 +175,7 @@ export function eventValues(e: CalendarEvent, series: CalendarSeries | null): Ev
     location: e.location ?? '',
     description: e.description ?? '',
     repeat: repeatValues(series?.repeat ?? null, series?.startDate ?? e.startDate),
+    colorUserId: colorBefore(e, series, scope)?.id ?? null,
   };
 }
 
@@ -227,6 +236,7 @@ export function toEventInput(v: EventFormValues, mode: FormMode, initial?: Event
     location: v.location.trim() === '' ? null : v.location,
     description: v.description.trim() === '' ? null : v.description,
   };
+  if (mode.kind === 'create' || v.colorUserId !== initial?.colorUserId) input.colorUserId = v.colorUserId;
   if (timesChanged) {
     const order = timesOutOfOrder(input);
     if (order) return { error: `${order}.`, field: v.allDay || v.endDate < v.startDate ? 'endDate' : 'endTime' };

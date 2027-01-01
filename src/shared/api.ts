@@ -27,6 +27,8 @@ export const SessionUserSchema = z.object({
   displayName: z.string(),
   color: z.string(),
   role: RoleSchema,
+  /** Their Google profile photo, for the top bar's badge. Null when Google gave none. */
+  pictureUrl: z.string().nullable(),
 });
 export type SessionUser = z.infer<typeof SessionUserSchema>;
 
@@ -49,7 +51,7 @@ export const MeResponseSchema = z.object({
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 
-export const AdminUserSchema = SessionUserSchema.extend({
+export const AdminUserSchema = SessionUserSchema.omit({ pictureUrl: true }).extend({
   active: z.boolean(),
   lastLoginAt: z.string().nullable(),
   panels: z.array(PanelIdSchema),

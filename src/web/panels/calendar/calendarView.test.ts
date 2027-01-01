@@ -8,7 +8,7 @@ function ev(id: string, fields: Partial<CalendarEvent> = {}): CalendarEvent {
   return {
     id, etag: '"1"', seriesId: null, title: id, location: null, description: null, descriptionIsHtml: false, allDay: false,
     startDate: '2026-11-16', endDate: '2026-11-16', lastDate: '2026-11-16', startTime: '09:00', endTime: '10:00', startsAt: '2026-11-16T17:00:00.000Z',
-    readOnly: null, eventType: 'default', htmlLink: null, createdBy: null, updatedBy: null, ...fields,
+    readOnly: null, eventType: 'default', htmlLink: null, createdBy: null, updatedBy: null, color: null, ...fields,
   };
 }
 

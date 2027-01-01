@@ -9,3 +9,6 @@ playwright-report/
 # Agent worktrees
 .claude/worktrees/
 .claude/settings.local.json
+
+# Each install's own deploy scripts (this folder only)
+/scripts/

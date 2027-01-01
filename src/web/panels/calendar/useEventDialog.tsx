@@ -5,7 +5,8 @@ import { ApiError } from '../../api.js';
 import { useMe } from '../../shell/useMe.js';
 import { EventDetail, ScopeChoice } from './EventDetail.js';
 import { EventForm } from './EventForm.js';
-import { createdDiffers, createMayHaveLanded, eventValues, newEventValues, updateBody, type FormMode } from './eventFormValues.js';
+import { colorChoices } from './eventColor.js';
+import { colorBefore, createdDiffers, createMayHaveLanded, eventValues, newEventValues, updateBody, type FormMode } from './eventFormValues.js';
 import { cachedEventNote } from './format.js';
 import { Modal } from './Modal.js';
 import { useCalendarEvent, useCalendarMutations, type CalendarAction } from './queries.js';
@@ -374,6 +375,7 @@ export function useEventDialog({ openId, createOpen = false, navigate, window: w
           repeatReadOnly={null}
           descriptionLocked={false}
           timeZone={me.family.timeZone}
+          colors={colorChoices(data?.people, null)}
           busy={create.isPending}
           locked={createLock}
           error={error}
@@ -439,7 +441,7 @@ export function useEventDialog({ openId, createOpen = false, navigate, window: w
           key={formVersion}
           titleId="calendar-dialog-title"
           heading={stepState.scope === 'all' ? `Edit all "${e.event.title}" events` : `Edit "${e.event.title}"`}
-          initial={eventValues(e.event, stepState.scope === 'all' ? e.series : e.event.seriesId ? null : e.series)}
+          initial={eventValues(e.event, stepState.scope === 'all' ? e.series : e.event.seriesId ? null : e.series, stepState.scope)}
           mode={formMode}
           repeatReadOnly={
             stepState.scope === 'this' && e.event.seriesId
@@ -450,6 +452,7 @@ export function useEventDialog({ openId, createOpen = false, navigate, window: w
           }
           descriptionLocked={e.event.descriptionIsHtml}
           timeZone={me.family.timeZone}
+          colors={colorChoices(data?.people, colorBefore(e.event, e.series, stepState.scope))}
           busy={update.isPending}
           notice={conflict ? CALENDAR_CONFLICT_MESSAGE : null}
           error={error}

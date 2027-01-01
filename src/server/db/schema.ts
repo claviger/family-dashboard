@@ -14,6 +14,8 @@ export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   email: text('email').notNull().unique(),
   googleSub: text('google_sub').unique(),
+  /** The Google account's profile photo as of the last sign-in (spec §4), checked by `pictureUrlOf`. */
+  pictureUrl: text('picture_url'),
   displayName: text('display_name').notNull(),
   color: text('color').notNull(),
   role: text('role', { enum: ['admin', 'member'] }).notNull(),

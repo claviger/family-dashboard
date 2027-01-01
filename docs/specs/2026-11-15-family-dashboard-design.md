@@ -50,7 +50,7 @@ Nothing in the app is specific to them. Any family can run its own instance with
 - **User fields:**
   - Email address, which must be a Google account
   - Display name
-  - Color, used for avatars and tags
+  - Color, used for avatars, tags, and calendar events (§9.4)
   - Role
   - Active flag
   - Bound Google account ID (see §4)
@@ -210,7 +210,8 @@ A Plaid job run in which some Items failed ends in one job error counting them; 
   2. Otherwise, by email (case-insensitive) among users with no bound ID. On a match, the app binds this Google account ID to the user.
   3. If the email matches a user bound to a **different** Google account ID, sign-in is rejected.
   4. If there's no match, or the user is inactive, the person sees "You're not set up yet. Ask your admin." Nothing is created.
-- **Changing a user's email** clears their Google account binding and ends their sessions, since the old Google account opened them. An admin changing their own email keeps the session they're using, so a typo can't lock them out; their other sessions end. They bind again at their next sign-in. Admin asks first, as for deactivating. A change only in letter case or surrounding spaces isn't a change.
+- **Profile photo:** each sign-in stores the ID token's `picture` URL, only when it's `https` on a `googleusercontent.com` host, and clears it when there's none. A photo never decides whether a sign-in works. It's returned only to its own user, for the top bar (§7).
+- **Changing a user's email** clears their Google account binding and photo and ends their sessions, since the old Google account opened them. An admin changing their own email keeps the session they're using, so a typo can't lock them out; their other sessions end. They bind again at their next sign-in. Admin asks first, as for deactivating. A change only in letter case or surrounding spaces isn't a change.
 - **Sessions:**
   - The session ID is a random 256-bit value. The `sessions` table stores it hashed.
   - The cookie is `__Host-session` with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
@@ -266,7 +267,7 @@ Some settings live inside panel drill-downs instead: Spend settings (§12.12), S
 ## 7. UI shell
 
 - **Home (`/`):**
-  - A header with the family name, today's date, a gear icon for admins (opens `/admin`), and an avatar menu with personal settings and sign out.
+  - A header with the family name, today's date, a gear icon for admins (opens `/admin`), and an avatar menu with personal settings and sign out. The signed-in person's badge is their Google profile photo (§4), or the initial on their color when there's none or it doesn't load. Every other avatar is the initial, since its color says whose item it is.
   - Below the header, one summary card per granted panel, always in the order Calendar, To-do, Chores, Spend, Savings.
 - **Layout:** a CSS grid with `repeat(auto-fit, minmax(300px, 1fr))`, and four columns from 1500px. That gives one column on phones, two or three on laptops, and four on wide screens.
   - On two or more columns the cards are a masonry: each card starts right below the card above it in its column, with the same gap as between columns, instead of below the tallest card in the row. A `ResizeObserver` measures each card and gives it a row span on small (2px) grid rows, through the CSSOM, so the strict CSP allows it; the grid gets its `masonry` class only once the spans are set. Placement is sparse, so a later card fills the gap under a shorter one but never moves ahead of an earlier card, and the DOM order (focus and screen-reader order) doesn't change.
@@ -346,18 +347,19 @@ Some settings live inside panel drill-downs instead: Spend settings (§12.12), S
 
 - An agenda grouped by day, starting with today.
 - Up to 6 events, followed by "+N more this week."
-- All-day events come first within each day. Each event shows its time, or "All day," and its title.
+- All-day events come first within each day. Each event shows its time, or "All day," and its title, with a marker in its color (§9.4).
 - Clicking an event opens its detail over the home page, in the same dialog as the drill-down (§9.4): Edit, Delete, *This event* or *All events* for a repeating event, edit conflicts (§9.6), and the read-only cases all work the same way. The open event is in the query string as `/?calendarEvent=<id>`, so Back closes it and a link opens it. When it closes, focus goes back to the event, or to the card's title after a delete or an *All events* save. Opening or closing it leaves the page where it was scrolled to.
 
 ### 9.4 Drill-down
 
 - **Views:** agenda (the default on phones), week, and month (the default on wider screens). There are controls for previous, next, and today.
-- **Event detail:** title, time, location, description, a summary of the repeat rule, "Added by X" or "Edited by Y" when that's known (§9.5), and a link to open it in Google Calendar. A description Google keeps as HTML is shown as text and isn't edited here.
+- **Event detail:** title, time, location, description, a summary of the repeat rule, whose color it has, "Added by X" or "Edited by Y" when that's known (§9.5), and a link to open it in Google Calendar. A description Google keeps as HTML is shown as text and isn't edited here.
 - **Create and edit fields:**
   - Title (required)
   - All-day toggle
   - Start and end date and time, in the family time zone
   - Location and description
+  - Color: Everyone, which is neutral, or one of the active users, each in the color set for them in Admin, listed by name. There are no other colors. A new event starts on Everyone, so a family that says whose an event is in its title can ignore colors. "All events" starts from the series' color
   - Repeat: none, daily, weekly on chosen weekdays, monthly on the same day of the month, or yearly
   - Ends: never, on a date, or after N times
   - The repeat settings are stored as a standard RRULE.
@@ -370,15 +372,17 @@ Some settings live inside panel drill-downs instead: Spend settings (§12.12), S
   - Google's "this and following events" option isn't offered in v1.
 - **Repeat rules:** "monthly" and "yearly" are written without a day (`FREQ=MONTHLY`), so they follow the series' start. RFC 5545 skips months without that day, so a repeat on the 29th to the 31st says "in months that have one", and one on February 29 says "in leap years only". `UNTIL` is a date for all-day events and UTC (the end of that day in the zone the series repeats in) for timed ones, as RFC 5545 requires.
 - **Repeat rules this editor can't represent**, such as complex rules created in Google, or a rule with dates skipped or added (`EXDATE`, `RDATE`):
-  - Title, location, and description can still be edited, for *This event* and *All events*, and *This event* can still be moved. *All events* can't move the series (above).
+  - Title, location, description, and color can still be edited, for *This event* and *All events*, and *This event* can still be moved. *All events* can't move the series (above).
   - The repeat rule is shown read-only, with the note "Edit the repeat in Google Calendar."
-- **Fields the dashboard doesn't manage** are neither shown nor edited, and edits leave them untouched because updates change only the dashboard's own fields. These fields are attendees, reminders, colors, and video-meeting links.
+- **Colors:** an event shows in its person's color in every view and on the home card: as the block's fill in the week and month, and as the marker beside it in lists. An event with no person, one made in Google included, is Everyone's. Color is never the only sign: the event's button and its detail name the person. Design: `2026-12-31-profile-photo-event-colors-design.md`.
+- **Fields the dashboard doesn't manage** are neither shown nor edited, and edits leave them untouched because updates change only the dashboard's own fields. These fields are attendees, reminders, Google's own event colors, and video-meeting links.
 - **Guests aren't emailed.** Every create, edit, and delete sends `sendUpdates=none`, so Google never emails an event's guests about a change made from the dashboard. Google's default isn't clearly documented, so it's sent explicitly. Google warns that `none` can keep a change from reaching guests on other calendar systems; that's checked on the first real link, and changing it is an open question.
 
 ### 9.5 Attribution
 
 - Every write goes through the admin's Google connection, so Google lists the admin as the creator.
 - When an event is created, the app stores the creating user in the event's private extended properties as `dashboardCreatedBy`. When an event is updated, it stores the editing user as `dashboardUpdatedBy`. Each holds `<installId>:<userId>`, where the install id is a random value the app keeps in its settings, so another dashboard sharing the calendar never shows its user 3 as this one's.
+- Whose color an event has is kept the same way, in `dashboardColor`: `<installId>:<userId>`, or `<installId>:everyone`. It names the person, not the color, so changing someone's color in Admin recolors their events. Google Calendar doesn't show these colors.
 - The app shows these as names, only when the install id is its own. Events without these properties, such as ones created directly in Google, show no attribution. Anyone who can change the calendar can change these properties, so attribution is informational.
 - A new event's id is chosen by the browser when the New event form opens, and sent with the create. A Save sent again after a lost answer gets Google's 409 for that id, and the server reads the event back as long as this install and person made it, so a retry never makes a second event.
 
@@ -1019,7 +1023,7 @@ The site is reachable from the public internet.
   - Every request that changes data must include `X-Requested-With: dashboard`.
   - Every request that changes data must have an `Origin` header matching `BASE_URL`.
 - **Security headers:**
-  - A strict Content-Security-Policy (`default-src 'self'`) on every response, errors, 404s, and the single-page app's fallback included.
+  - A strict Content-Security-Policy (`default-src 'self'`) on every response, errors, 404s, and the single-page app's fallback included. `img-src` adds `https://*.googleusercontent.com`, for Google profile photos.
   - The only exception is the two Plaid Link pages, `/connect/plaid/link` and `/connect/plaid/oauth-return`, and only when Plaid is configured. They're full page loads the server sends (never routes of the single-page app), so their policy comes with their own HTML and never reaches another page. Theirs is computed from the config: scripts `'self'` and the exact `link-initialize.js` URL (the page has no inline script, so no nonce is needed); `frame-src`, plus `default-src` and `img-src` beside `'self'`, for that script's origin (`cdn.plaid.com`); `connect-src` adding the Plaid API's origin for `PLAID_ENV`; and styles with `'unsafe-inline'`, because Link injects styles and a nonce for them isn't documented, while those pages render no user data. Everything else (`object-src 'none'`, `base-uri`, `form-action`, `frame-ancestors 'none'`) is as strict as everywhere else. Those two pages also send `Cross-Origin-Opener-Policy: same-origin-allow-popups`, since Link opens the bank's OAuth pages in a pop-up and needs to keep its handle on it; every other response keeps `same-origin`. The phase 6b plan's "Verify on first real link" has the check for CSP violations in a real link.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and `frame-ancestors 'none'`.
   - HSTS is set by nginx.
@@ -1112,7 +1116,7 @@ All timestamps are stored in UTC. Date-only values, such as due dates, closing d
 
 | Table | Key columns |
 |---|---|
-| `users` | id, email, google_sub, display_name, color, role, active, last_login_at |
+| `users` | id, email, google_sub, picture_url, display_name, color, role, active, last_login_at |
 | `sessions` | id_hash, user_id, created_at, expires_at, last_seen_at |
 | `panel_grants` | user_id, panel_id |
 | `settings` | key, value (family_name, time_zone, plaid_items_created: the Trial counter, raised on each exchange and never lowered, plaid_client_user_id: the random `user.client_user_id` sent to Plaid, token_key_check: a value encrypted with `TOKEN_ENCRYPTION_KEY`, see §14) |

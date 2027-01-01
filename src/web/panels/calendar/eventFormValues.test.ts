@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent, CalendarSeries } from '../../../shared/calendar.js';
+import { contrastRatio } from '../../avatarInk.js';
+import { colorChoices, eventColorStyle } from './eventColor.js';
+import { eventButtonLabel } from './format.js';
 import {
   createdDiffers, createMayHaveLanded, eventValues, followStartWeekday, formChanged, newEventValues, repeatChoices, repeatFromValues, repeatStartFor, repeatValues, toEventInput, updateBody,
   withAllDay, withStart, type FormMode,
@@ -8,11 +11,11 @@ import {
 const event: CalendarEvent = {
   id: 'swim0001_20261118T000000Z', etag: '"5"', seriesId: 'swim0001', title: 'Swim', location: 'Pool', description: null, descriptionIsHtml: false,
   allDay: false, startDate: '2026-11-17', endDate: '2026-11-17', lastDate: '2026-11-17', startTime: '16:00', endTime: '17:00',
-  startsAt: '2026-11-18T00:00:00.000Z', readOnly: null, eventType: 'default', htmlLink: null, createdBy: null, updatedBy: null,
+  startsAt: '2026-11-18T00:00:00.000Z', readOnly: null, eventType: 'default', htmlLink: null, createdBy: null, updatedBy: null, color: { id: 2, name: 'Riley', color: '#1d9e75' },
 };
 const series: CalendarSeries = {
   id: 'swim0001', etag: '"4"', allDay: false, startDate: '2026-11-03', startTime: '16:00', timeZone: 'America/Los_Angeles',
-  repeat: { freq: 'weekly', weekdays: ['TU'], end: { type: 'never' } }, repeatEditable: true, repeatText: 'Every week on Tuesday', moveBlocked: null,
+  repeat: { freq: 'weekly', weekdays: ['TU'], end: { type: 'never' } }, repeatEditable: true, repeatText: 'Every week on Tuesday', moveBlocked: null, color: null,
 };
 const ALL: FormMode = { kind: 'edit', scope: 'all', repeatEditable: true, moveBlocked: null, seriesStart: '2026-11-03' };
 
@@ -41,11 +44,11 @@ describe('the form', () => {
   });
 
   it("loads an instance's own times with its series' repeat", () => {
-    expect(eventValues(event, series)).toMatchObject({ startDate: '2026-11-17', startTime: '16:00', location: 'Pool', repeat: { freq: 'weekly', weekdays: ['TU'] } });
+    expect(eventValues(event, series, 'all')).toMatchObject({ startDate: '2026-11-17', startTime: '16:00', location: 'Pool', repeat: { freq: 'weekly', weekdays: ['TU'] } });
   });
 
   it('sends the repeat only where it can change and when it did, and blanks as null', () => {
-    const initial = eventValues(event, series);
+    const initial = eventValues(event, series, 'all');
     const v = { ...initial, location: '  ' };
     const thisOne = toEventInput(v, { kind: 'edit', scope: 'this', instance: true }, initial);
     expect(thisOne).toEqual({ input: { title: 'Swim', allDay: false, startDate: '2026-11-17', endDate: '2026-11-17', startTime: '16:00', endTime: '17:00', location: null, description: null } });
@@ -69,14 +72,14 @@ describe('the form', () => {
 
 describe('checking only what changed (M-6, M-7)', () => {
   it("checks the times' order on a create, and on an edit only when the times changed", () => {
-    const made = { ...eventValues(event, null), endTime: '16:00' }; // made in Google ending when it starts
+    const made = { ...eventValues(event, null, 'this'), endTime: '16:00' }; // made in Google ending when it starts
     expect(toEventInput({ ...made, title: 'Swim!' }, { kind: 'edit', scope: 'this', instance: false }, made)).toHaveProperty('input');
     expect(toEventInput({ ...made, startTime: '16:30' }, { kind: 'edit', scope: 'this', instance: false }, made)).toEqual({ error: 'The end has to be after the start.', field: 'endTime' });
     expect(toEventInput(made, { kind: 'create' })).toEqual({ error: 'The end has to be after the start.', field: 'endTime' });
   });
 
   it("checks an All events repeat's end against the series' first day", () => {
-    const initial = eventValues(event, series);
+    const initial = eventValues(event, series, 'all');
     const endsOn = (date: string) => ({ ...initial, repeat: { ...initial.repeat, endType: 'on' as const, endDate: date } });
     expect(toEventInput(endsOn('2026-11-10'), ALL, initial)).toMatchObject({ input: { repeat: { end: { type: 'on', date: '2026-11-10' } } } });
     expect(toEventInput(endsOn('2026-11-01'), ALL, initial)).toEqual({ error: 'The repeat has to end on or after the first day.', field: 'repeatEndDate' });
@@ -128,7 +131,7 @@ describe('the repeat choices (R5-I5, R5-M2)', () => {
   });
 
   it("shift the series' first day by however far the form moved the start, for the end check, its min, and the labels", () => {
-    const initial = eventValues(event, series);
+    const initial = eventValues(event, series, 'all');
     expect(repeatStartFor(ALL, initial, initial)).toBe('2026-11-03');
     const moved = withStart(initial, '2026-11-19', '16:00');
     expect(repeatStartFor(ALL, initial, moved)).toBe('2026-11-05');
@@ -178,5 +181,68 @@ describe("a create that didn't finish (R5-M14)", () => {
     // A definite refusal: Google busy, the link needing a reconnect, the API off, or our own error.
     expect(createMayHaveLanded(503, 'integration_unavailable')).toBe(false);
     for (const status of [400, 403, 404, 409, 429, 500]) expect(createMayHaveLanded(status, 'internal'), String(status)).toBe(false);
+  });
+});
+
+describe('the color', () => {
+  const people = [{ id: 1, name: 'Alex', color: '#378add' }, { id: 2, name: 'Riley', color: '#1d9e75' }];
+
+  it("starts a new event on Everyone, and an edit on the event's own", () => {
+    expect(newEventValues('2026-11-20').colorUserId).toBeNull();
+    expect(eventValues(event, null, 'this').colorUserId).toBe(2);
+    expect(eventValues({ ...event, color: null }, null, 'this').colorUserId).toBeNull();
+    // "All events" starts from the series' color, not this occurrence's.
+    expect(eventValues(event, series, 'all').colorUserId).toBeNull();
+    expect(eventValues(event, { ...series, color: people[0]! }, 'all').colorUserId).toBe(1);
+  });
+
+  it('is sent on a create, and on an edit only when it changed', () => {
+    const created = { ...newEventValues('2026-11-20'), title: 'Dentist' };
+    expect(toEventInput(created, { kind: 'create' })).toMatchObject({ input: { colorUserId: null } });
+    expect(toEventInput({ ...created, colorUserId: 1 }, { kind: 'create' })).toMatchObject({ input: { colorUserId: 1 } });
+    const v = eventValues(event, null, 'this');
+    const mode: FormMode = { kind: 'edit', scope: 'this', instance: true };
+    expect(toEventInput({ ...v, title: 'Swimming' }, mode, v)).not.toHaveProperty('input.colorUserId');
+    expect(toEventInput({ ...v, colorUserId: null }, mode, v)).toMatchObject({ input: { colorUserId: null } });
+    expect(formChanged({ ...v, colorUserId: null }, v)).toBe(true);
+  });
+
+  it('offers Everyone, then everyone active by name, and keeps someone deactivated only where the event has them', () => {
+    expect(colorChoices(people, people[1]!)).toEqual([{ id: null, name: 'Everyone', color: null }, ...people]);
+    const gone = { id: 7, name: 'Morgan', color: '#112233' };
+    expect(colorChoices(people, gone).map((c) => c.name)).toEqual(['Everyone', 'Alex', 'Morgan', 'Riley']);
+    expect(colorChoices(people, null).map((c) => c.name)).toEqual(['Everyone', 'Alex', 'Riley']);
+    // By name as people read it: capitals and accents don't count, and someone called Aaron still comes after Everyone.
+    const mixed = ['zoe', 'Bob', 'Élodie', 'adam', 'Frank', 'Aaron'].map((name, i) => ({ id: i + 1, name, color: '#112233' }));
+    expect(colorChoices(mixed, null).map((c) => c.name)).toEqual(['Everyone', 'Aaron', 'adam', 'Bob', 'Élodie', 'Frank', 'zoe']);
+    expect(mixed[0]!.name).toBe('zoe'); // the window's own list isn't reordered
+    // A page from before the upgrade has no list.
+    expect(colorChoices(undefined, null).map((c) => c.name)).toEqual(['Everyone']);
+  });
+
+  it('counts a color that differs as a create that came back different', () => {
+    const input = { title: 'Swim', allDay: false, startDate: '2026-11-17', endDate: '2026-11-17', startTime: '16:00', endTime: '17:00', location: 'Pool', description: null };
+    expect(createdDiffers({ ...input, colorUserId: 2 }, event)).toBe(false);
+    expect(createdDiffers({ ...input, colorUserId: null }, event)).toBe(true);
+    expect(createdDiffers(input, event)).toBe(false);
+  });
+});
+
+describe('how an event is colored', () => {
+  it("fills with the person's color and the ink that reads on it, and leaves Everyone to the stylesheet", () => {
+    expect(eventColorStyle({ color: '#ffee88' })).toEqual({ '--event': '#ffee88', '--event-ink': '#171310' });
+    expect(eventColorStyle({ color: '#102040' })).toEqual({ '--event': '#102040', '--event-ink': '#fffcf7' });
+    // Mid grays miss 4.5:1 with both of the design system's inks, and this is text people read.
+    for (const color of ['#767676', '#797979', '#378add', '#808000', '#ff0000']) {
+      const style = eventColorStyle({ color }) as Record<string, string>;
+      expect(contrastRatio(color, style['--event-ink']!), color).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(eventColorStyle(null)).toBeUndefined();
+    expect(eventColorStyle(undefined)).toBeUndefined();
+  });
+
+  it("says whose it is in the button's name, and nothing for Everyone", () => {
+    expect(eventButtonLabel('Dentist', '9:00 AM', 'Today', 'Alex')).toBe('Dentist, Today, 9:00 AM, Alex');
+    expect(eventButtonLabel('Dentist', '9:00 AM', null, null)).toBe('Dentist, 9:00 AM');
   });
 });

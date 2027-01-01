@@ -41,4 +41,17 @@ describe('resolveGoogleIdentity', () => {
     expect(resolveGoogleIdentity(db, clock, { sub: 'g-1', email: 'kid@example.com', emailVerified: true }))
       .toEqual({ ok: false, reason: 'not_provisioned' });
   });
+
+  it("stores the Google photo at each sign-in, and clears it when there's none or it isn't Google's", () => {
+    const photo = 'https://lh3.googleusercontent.com/a/one=s96-c';
+    const signIn = (picture?: unknown) => resolveGoogleIdentity(db, clock, { sub: 'g-1', email: 'kid@example.com', emailVerified: true, picture });
+    expect(signIn(photo)).toMatchObject({ ok: true, user: { pictureUrl: photo } });
+    expect(getUser(db, id)!.pictureUrl).toBe(photo);
+    signIn('https://lh3.googleusercontent.com/a/two=s96-c');
+    expect(getUser(db, id)!.pictureUrl).toBe('https://lh3.googleusercontent.com/a/two=s96-c');
+    expect(signIn('https://evil.example/a.png')).toMatchObject({ ok: true, user: { pictureUrl: null } });
+    signIn(photo);
+    signIn();
+    expect(getUser(db, id)!.pictureUrl).toBeNull();
+  });
 });

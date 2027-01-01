@@ -1,7 +1,7 @@
-import { and, eq, inArray, lt, lte, max, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, max, or } from 'drizzle-orm';
 import type { Logger } from 'pino';
 import {
-  CALENDAR_CACHE_MS, CALENDAR_CONFLICT_MESSAGE, CALENDAR_EVENT_GONE, CALENDAR_UNREADABLE_MESSAGE, repeatEndsTooEarly, SUMMARY_DAYS, timesOutOfOrder, type CalendarEvent, type CalendarEventDetail,
+  CALENDAR_CACHE_MS, CALENDAR_CONFLICT_MESSAGE, CALENDAR_EVENT_GONE, CALENDAR_UNREADABLE_MESSAGE, repeatEndsTooEarly, SUMMARY_DAYS, timesOutOfOrder, type CalendarColorPerson, type CalendarEvent, type CalendarEventDetail,
   type CalendarFreshness, type CalendarReadOnlyState, type CalendarSeries, type CalendarWindow, type CreateEventInput, type EditScope, type StoredEvent, type UpdateEventInput,
 } from '../../../shared/calendar.js';
 import { addDays, weekdayOf } from '../../../shared/dates.js';
@@ -15,7 +15,7 @@ import { GoogleApiError, type EventBody, type EventRead, type GoogleEvent } from
 import { CALENDAR_MESSAGES } from '../../integrations/google/calendar.js';
 import { getFamilySettings, getInstallId } from '../../settings.js';
 import { changedInstances, changedText, eventTimes, insertTimes, mergePatch, moveSeries, seriesStart, seriesZone, shiftSeriesDays, timesChanged } from './edits.js';
-import { attributionValue, compareEvents, CREATED_BY, fetchBounds, instantOf, inWindow, toStoredEvent, UPDATED_BY } from './mapping.js';
+import { attributionValue, colorValue, compareEvents, CREATED_BY, EVENT_COLOR, fetchBounds, instantOf, inWindow, toStoredEvent, UPDATED_BY } from './mapping.js';
 import type { CalendarProvider } from './provider.js';
 
 /** Cached windows nobody has fetched for this long are deleted by `calendar.refreshSummary`. */
@@ -46,6 +46,7 @@ export const CALENDAR_WRITE_MESSAGES = {
   chooseAll: 'This is the whole series. Choose All events to change it.',
   moveInGoogle: 'Move this series in Google Calendar.',
   unreadable: CALENDAR_UNREADABLE_MESSAGE,
+  colorPerson: "That person isn't on the dashboard any more. Pick another color.",
   idTaken: 'Google Calendar already has a different event with this id. Close the form and add the event again.',
   startMissing: (date: string, time: string) => `This series starts on ${longDate(date)}, and ${time} doesn't happen that day because the clocks change. Pick another time.`,
 } as const;
@@ -150,7 +151,7 @@ export class CalendarService {
   async window(start: string, end: string, opts: { refresh?: boolean } = {}): Promise<CalendarWindow> {
     const timeZone = this.timeZone();
     const state = this.deps.provider.state();
-    const base = { start, end, today: localDate(this.deps.clock.now(), timeZone), timeZone };
+    const base = { start, end, today: localDate(this.deps.clock.now(), timeZone), timeZone, people: this.people() };
     if (!state.connected) {
       return { ...base, events: [], freshness: this.freshness(null, null, state.keyMismatch ? 'key_mismatch' : null) };
     }
@@ -310,14 +311,34 @@ export class CalendarService {
     };
   }
 
-  /** Attribution ids as names (spec §9.5), looked up now, so a rename shows. Deactivated people keep their name. */
+  /**
+   * User ids as people (spec §9.5): names, and the color the event shows in, looked up now, so a
+   * change to either shows. Deactivated people keep theirs. Events cached before colors existed
+   * have no `colorUserId`, and are Everyone's until their window is fetched again.
+   */
   withNames(events: StoredEvent[]): CalendarEvent[] {
-    const ids = [...new Set(events.flatMap((e) => [e.createdById, e.updatedById]).filter((id): id is number => id !== null))];
-    const names = new Map(
-      ids.length === 0 ? [] : this.deps.db.select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, ids)).all().map((u) => [u.id, u.name]),
+    const ids = [...new Set(events.flatMap((e) => [e.createdById, e.updatedById, e.colorUserId ?? null]).filter((id): id is number => id !== null))];
+    const people = new Map(
+      ids.length === 0 ? [] : this.deps.db.select({ id: users.id, name: users.displayName, color: users.color }).from(users).where(inArray(users.id, ids)).all().map((u) => [u.id, u]),
     );
-    const person = (id: number | null) => (id !== null && names.has(id) ? { id, name: names.get(id)! } : null);
-    return events.map(({ createdById, updatedById, ...e }) => ({ ...e, createdBy: person(createdById), updatedBy: person(updatedById) }));
+    const name = (id: number | null) => {
+      const p = id === null ? undefined : people.get(id);
+      return p ? { id: p.id, name: p.name } : null;
+    };
+    return events.map(({ createdById, updatedById, colorUserId, ...e }) => ({
+      ...e, createdBy: name(createdById), updatedBy: name(updatedById), color: people.get(colorUserId ?? 0) ?? null,
+    }));
+  }
+
+  /** Who the event form offers: everyone active, by name. */
+  private people(): CalendarColorPerson[] {
+    return this.deps.db.select({ id: users.id, name: users.displayName, color: users.color }).from(users).where(eq(users.active, true)).orderBy(asc(users.displayName), asc(users.id)).all();
+  }
+
+  /** The `dashboardColor` to write for a color the person picked: Everyone's, or someone active. */
+  private newColor(userId: number | null): Record<string, string> {
+    if (userId !== null && !this.people().some((p) => p.id === userId)) throw new AppError('validation', CALENDAR_WRITE_MESSAGES.colorPerson);
+    return { [EVENT_COLOR]: colorValue(this.installId(), userId) };
   }
 
   // ---- Writes.
@@ -439,6 +460,7 @@ export class CalendarService {
       repeatEditable: parsed.kind === 'rule' && parsed.editable,
       repeatText: describeRecurrence(parsed, first.date),
       moveBlocked: (await this.moveBlocked(masterRead, parsed, zone, deadline, { cached: true }))?.message ?? null,
+      color: this.withNames([this.stored(master, this.timeZone())])[0]!.color,
     };
   }
 
@@ -465,7 +487,7 @@ export class CalendarService {
 
   /**
    * `events.insert` with the id the browser chose when the form opened (research notes §5) and
-   * `dashboardCreatedBy` (spec §9.5). A Save sent again after a lost answer gets 409 from Google:
+   * `dashboardCreatedBy` (spec §9.5), and is Everyone's unless the form says whose. A Save sent again after a lost answer gets 409 from Google:
    * the event the first try made is read back, as long as this install and person made it.
    */
   async create(userId: number, input: CreateEventInput): Promise<CalendarEvent> {
@@ -476,6 +498,20 @@ export class CalendarService {
     const description = input.description?.trim() || null;
     const id = input.id;
     const mine = attributionValue(this.installId(), userId);
+    const isMine = (g: GoogleEvent) => g.status !== 'cancelled' && g.extendedProperties?.private?.[CREATED_BY] === mine;
+    let color: Record<string, string>;
+    try {
+      color = this.newColor(input.colorUserId ?? null);
+    } catch (refused) {
+      // The person may have been deactivated since an earlier try that did land: that event is the
+      // answer, since the form can only send the same event again until it gets one.
+      const earlier = await this.get(id, deadline).catch((err: unknown) => {
+        if (err instanceof AppError && err.code === 'not_found') return null;
+        throw err;
+      });
+      if (!earlier || !isMine(earlier.event)) throw refused;
+      return this.withNames([this.stored(earlier.event, timeZone)])[0]!;
+    }
     const body: EventBody = {
       id,
       summary: input.title.trim(),
@@ -483,7 +519,7 @@ export class CalendarService {
       ...(description ? { description } : {}),
       ...insertTimes(input, timeZone),
       ...(repeat ? { recurrence: [serializeRule(repeat, { allDay: input.allDay, startDate: input.startDate, startTime: input.allDay ? null : input.startTime, timeZone })] } : {}),
-      extendedProperties: { private: { [CREATED_BY]: mine } },
+      extendedProperties: { private: { [CREATED_BY]: mine, ...color } },
     };
     let created: GoogleEvent;
     let retried = false;
@@ -514,7 +550,7 @@ export class CalendarService {
         if (e instanceof AppError && e.code === 'not_found') throw taken;
         throw e;
       }
-      if (existing.status === 'cancelled' || existing.extendedProperties?.private?.[CREATED_BY] !== mine) {
+      if (!isMine(existing)) {
         this.deps.logger.info({ userId }, 'calendar create refused: the id belongs to another event');
         throw taken;
       }
@@ -635,6 +671,8 @@ export class CalendarService {
     if (moving) invalid(timesOutOfOrder(input));
     let body: EventBody = changedText(cur, input);
     let target: EventRead;
+    /** Whose color the event, or the series, has now: only a different pick is checked and sent. */
+    let colorNow = cur.colorUserId;
 
     if (u.scope === 'this') {
       if (current.recurrence?.length) invalid(CALENDAR_WRITE_MESSAGES.chooseAll);
@@ -655,6 +693,7 @@ export class CalendarService {
       if (u.seriesEtag === null || master.etag !== u.seriesEtag) throw this.conflict('update', 'precheck');
       const series = this.stored(master, timeZone);
       if (series.readOnly) invalid(CALENDAR_WRITE_MESSAGES.readOnly);
+      colorNow = series.colorUserId;
       // Compared with the series, not this instance, which may have been changed on its own (M1).
       if (input.allDay !== series.allDay) invalid(CALENDAR_WRITE_MESSAGES.allDaySeries);
       const zone = seriesZone(master, this.calendarZone(), timeZone);
@@ -725,14 +764,16 @@ export class CalendarService {
       }
       target = masterRead;
     }
-    if (Object.keys(body).length === 0) return;
+    const color = input.colorUserId === undefined || input.colorUserId === colorNow ? {} : this.newColor(input.colorUserId);
+    const fields = [...Object.keys(body), ...Object.keys(color)];
+    if (fields.length === 0) return;
     try {
-      await this.writePatch('update', target, { ...body, extendedProperties: { private: { [UPDATED_BY]: attributionValue(this.installId(), userId) } } }, deadline);
+      await this.writePatch('update', target, { ...body, extendedProperties: { private: { ...color, [UPDATED_BY]: attributionValue(this.installId(), userId) } } }, deadline);
     } finally {
       // Sent, so it may have landed even if the answer says otherwise (R3-M).
       this.invalidate();
     }
-    this.deps.logger.info({ userId, scope: u.scope, fields: Object.keys(body) }, 'calendar event updated');
+    this.deps.logger.info({ userId, scope: u.scope, fields }, 'calendar event updated');
   }
 
   /**

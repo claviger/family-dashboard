@@ -23,7 +23,7 @@ describe('app core', () => {
     const res = await call(t.app, 'GET', '/api/me', { cookie: cookieFor(t.db, t.clock, id) });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      user: { id, email: 'user@example.com', displayName: 'User', color: '#378ADD', role: 'member' },
+      user: { id, email: 'user@example.com', displayName: 'User', color: '#378ADD', role: 'member', pictureUrl: null },
       panels: ['calendar', 'spend'],
       family: { name: 'Our family', timeZone: 'UTC' },
       features: { todoist: false, plaid: false },
@@ -69,6 +69,8 @@ describe('app core', () => {
     const t = makeTestApp();
     const res = await call(t.app, 'GET', '/healthz');
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    // Google profile photos (main spec §15), and no other outside images.
+    expect(res.headers.get('content-security-policy')).toContain("img-src 'self' data: https://*.googleusercontent.com;");
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
   });

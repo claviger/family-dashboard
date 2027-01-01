@@ -13,7 +13,7 @@ function hashToken(token: string): string {
 }
 
 export function toSessionUser(u: UserRow): SessionUser {
-  return { id: u.id, email: u.email, displayName: u.displayName, color: u.color, role: u.role };
+  return { id: u.id, email: u.email, displayName: u.displayName, color: u.color, role: u.role, pictureUrl: u.pictureUrl };
 }
 
 export function createSession(db: Db, clock: Clock, userId: number): { token: string; expiresAt: Date } {

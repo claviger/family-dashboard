@@ -75,7 +75,8 @@ const STRICT_HEADERS: SecureHeadersOptions = {
     defaultSrc: ["'self'"],
     scriptSrc: ["'self'"],
     styleSrc: ["'self'"],
-    imgSrc: ["'self'", 'data:'],
+    // Google profile photos, for the top bar's badge (`pictureUrlOf` keeps only these hosts).
+    imgSrc: ["'self'", 'data:', 'https://*.googleusercontent.com'],
     connectSrc: ["'self'"],
     objectSrc: ["'none'"],
     baseUri: ["'self'"],

@@ -51,10 +51,17 @@ describe('updateUser', () => {
   it('clears the Google binding when the email changes', () => {
     const id = createUser(db, clock, { ...base, email: 'old@example.com' });
     sqlite.prepare('update users set google_sub = ? where id = ?').run('sub-1', id);
+    sqlite.prepare('update users set picture_url = ? where id = ?').run('https://lh3.googleusercontent.com/a/x', id);
+    updateUser(db, id, { displayName: 'Renamed' });
+    expect(getUser(db, id)!.pictureUrl).toBe('https://lh3.googleusercontent.com/a/x');
+    // The admin's list doesn't need anyone's photo.
+    expect(listUsers(db).find((u) => u.id === id)).not.toHaveProperty('pictureUrl');
     updateUser(db, id, { email: 'new@example.com' });
     const u = getUser(db, id)!;
     expect(u.email).toBe('new@example.com');
     expect(u.googleSub).toBeNull();
+    // The photo was the old Google account's.
+    expect(u.pictureUrl).toBeNull();
   });
 
   it('ends sessions when the email changes, since the old Google account opened them', () => {

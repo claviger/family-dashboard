@@ -11,6 +11,8 @@ import type { GoogleEvent, GoogleEventTime } from '../../integrations/google/cal
 /** Private extended property names (spec §9.5); both are under Google's 44-character key limit. */
 export const CREATED_BY = 'dashboardCreatedBy';
 export const UPDATED_BY = 'dashboardUpdatedBy';
+/** Whose color the event shows in, in the same form, or `<installId>:everyone`. Google's own `colorId` isn't used. */
+export const EVENT_COLOR = 'dashboardColor';
 
 /**
  * Event types shown read-only (anything but `default`), and the one left out: `workingLocation`
@@ -99,6 +101,14 @@ export function attributionValue(installId: string, userId: number): string {
 }
 
 /**
+ * What `dashboardColor` holds. Everyone (null) is written out rather than left blank, so one
+ * occurrence can be Everyone's in a series that has a person's color.
+ */
+export function colorValue(installId: string, userId: number | null): string {
+  return userId === null ? `${installId}:everyone` : attributionValue(installId, userId);
+}
+
+/**
  * A dashboard user id from a private property, or null: only when it was written by this install,
  * since another install's user ids mean other people. Anyone who can write the calendar can set
  * these, so they're informational.
@@ -146,6 +156,7 @@ export function toStoredEvent(g: GoogleEvent, ctx: { timeZone: string; calendarT
     htmlLink: hidden ? null : safeHtmlLink(g.htmlLink),
     createdById: hidden ? null : userIdOf(g.extendedProperties?.private?.[CREATED_BY], ctx.installId),
     updatedById: hidden ? null : userIdOf(g.extendedProperties?.private?.[UPDATED_BY], ctx.installId),
+    colorUserId: hidden ? null : userIdOf(g.extendedProperties?.private?.[EVENT_COLOR], ctx.installId),
   };
   if (g.start.date !== undefined) {
     const start = g.start.date;
